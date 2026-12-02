@@ -191,15 +191,11 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen>
           padding: EdgeInsets.zero,
           child: Column(
             children: [
-              for (var i = 0; i < kClearanceAreas.length; i++)
+              for (final (i, item) in d.departments.indexed)
                 _DepartmentRow(
-                  area: kClearanceAreas[i],
-                  item: findDepartment(
-                    d.departments,
-                    kClearanceAreas[i].name,
-                    code: kClearanceAreas[i].code,
-                  ),
-                  last: i == kClearanceAreas.length - 1,
+                  area: ClearanceArea(item.name, code: item.code),
+                  item: item,
+                  last: i == d.departments.length - 1,
                 ),
             ],
           ),
@@ -313,7 +309,7 @@ class _DepartmentRow extends StatelessWidget {
                         color: cs.onSurface,
                       ),
                     ),
-                    if (area.name == 'Laboratory')
+                    if (area.code == 'LABORATORY')
                       const Text(
                         'If Required',
                         style: TextStyle(

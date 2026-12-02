@@ -17,8 +17,9 @@ class StudentRecheckCard extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final error = state.recheckError;
     final simulate =
-        !hideAcceptedControls ||
-        state.evidence?.status != StudentEvidenceStatus.accepted;
+        state.isDemo &&
+        (!hideAcceptedControls ||
+            state.evidence?.status != StudentEvidenceStatus.accepted);
     return CardBox(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

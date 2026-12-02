@@ -182,6 +182,27 @@ class StudentProgress {
     notRequiredCount: d.notRequiredCount,
     undeterminedCount: d.undeterminedCount,
   );
+
+  factory StudentProgress.fromDepartments(List<DepartmentDto> departments) {
+    final required = departments.where(
+      (item) =>
+          item.applicability == DepartmentApplicability.mandatory &&
+          !item.isExempt,
+    );
+    return StudentProgress(
+      requiredCount: required.length,
+      clearedRequiredCount: required
+          .where((item) => item.status == DepartmentApiStatus.cleared)
+          .length,
+      actionRequiredCount: required
+          .where((item) => item.status == DepartmentApiStatus.actionRequired)
+          .length,
+      notRequiredCount: departments.where((item) => item.isExempt).length,
+      undeterminedCount: departments
+          .where((item) => item.isUndetermined)
+          .length,
+    );
+  }
 }
 
 /// Full request record from GET /student/requests/{id}.
@@ -343,10 +364,13 @@ class StudentState extends ChangeNotifier {
   final String? _email;
   bool _disposed = false;
   int _dashboardRead = 0;
+  int _detailRead = 0;
 
   /// Set after an uncertain submit (timeout or unreadable reply). The dashboard
   /// must be refreshed before another submit is allowed.
   bool _mustRefreshFirst = false;
+  String? _closedBeforeSubmit;
+  bool _hadDashboardBeforeSubmit = false;
 
   StudentProfile? profile;
   LoadState profileLoad = LoadState.loading;
@@ -357,6 +381,7 @@ class StudentState extends ChangeNotifier {
 
   LoadState dashboardLoad = LoadState.loading;
   String? dashboardError;
+  String? statusRefreshError;
   bool hasActiveRequest = false;
   StudentRequestStatus? currentRequest;
   StudentProgress? progress;
@@ -381,7 +406,8 @@ class StudentState extends ChangeNotifier {
         (department) => department.status == DepartmentStatus.actionRequired,
       )
       .firstOrNull;
-  bool get canRecheck => isDemo && blockingDepartment != null;
+  bool get canRecheck =>
+      currentRequest != null && (!isDemo || blockingDepartment != null);
   bool get canSubmitEvidence =>
       isDemo && blockingDepartment?.code == StudentDemoRepository.feeDepartment;
   StudentEvidence? evidence;
@@ -429,11 +455,7 @@ class StudentState extends ChangeNotifier {
   Future<void> recheck() async {
     final repository = _demo;
     final request = currentRequest;
-    if (repository == null ||
-        request == null ||
-        !canRecheck ||
-        isRechecking ||
-        isUpdatingEvidence) {
+    if (request == null || !canRecheck || isRechecking || isUpdatingEvidence) {
       return;
     }
     isRechecking = true;
@@ -441,27 +463,62 @@ class StudentState extends ChangeNotifier {
     final mode = recheckMode;
     notifyListeners();
     try {
-      final result = await repository.recheck(request.requestId, mode);
-      if (result.summary.status != RequestParentStatus.completed) {
-        recheckError =
-            'The issue is still unresolved. Resolve it and try again.';
-        return;
+      final result = repository == null
+          ? await _repo.recheck(request.requestId)
+          : await repository.recheck(request.requestId, mode: mode);
+      if (_disposed) return;
+      if (result.summary.id != request.requestId) {
+        throw const ApiException(
+          message: 'Unexpected response from the clearance service.',
+        );
       }
-      // Apply the saved mutation response before any background dashboard GET.
       _dashboardRead++;
-      latestClosedStatus = _toStatus(result.summary, result.departments);
-      latestClosed = _toHistory(result.summary);
-      closedRequestCount++;
-      currentRequest = null;
-      hasActiveRequest = false;
-      progress = null;
-      evidence = null;
-      certificateAvailable = false;
-      if (historyLoad == LoadState.ready) await loadHistory();
+      final summary = result.summary;
+      final status = _toStatus(summary, result.departments);
+      hasActiveRequest = summary.isActive;
+      if (summary.isActive) {
+        currentRequest = status;
+        progress = StudentProgress.fromDepartments(result.departments);
+        if (repository != null) {
+          recheckError =
+              'The issue is still unresolved. Resolve it and try again.';
+        }
+      } else {
+        currentRequest = null;
+        progress = null;
+        if (latestClosed?.requestId != summary.id) closedRequestCount++;
+        latestClosed = _toHistory(summary);
+        latestClosedStatus = status;
+        evidence = null;
+        certificateAvailable = false;
+        history = [
+          latestClosed!,
+          ...history.where((item) => item.requestId != summary.id),
+        ];
+      }
+      if (detailRequestId == summary.id) {
+        _detailRead++;
+        detail = _toDetail(result);
+        detailLoad = LoadState.ready;
+        detailError = null;
+      }
+      dashboardLoad = LoadState.ready;
+      dashboardError = null;
+      notifyListeners();
+      if (repository == null) {
+        await Future.wait([
+          refreshDashboard(quiet: true),
+          loadHistory(quiet: true),
+        ]);
+      } else if (historyLoad == LoadState.ready) {
+        await loadHistory(quiet: true);
+      }
     } on ApiException catch (error) {
       recheckError = error.statusCode == 503
           ? 'Unable to verify right now. Your previous clearance status is still available. Please try again.'
-          : error.message;
+          : error.code == 'RECHECK_NOT_SUPPORTED'
+          ? 'This request does not support recheck.'
+          : _friendly(error);
     } catch (_) {
       recheckError = 'Could not recheck your clearance. Please try again.';
     } finally {
@@ -503,6 +560,7 @@ class StudentState extends ChangeNotifier {
   LoadState detailLoad = LoadState.loading;
   String? detailError;
   StudentRequestDetail? detail;
+  String? detailRequestId;
 
   StudentSubmission? lastSubmission;
   final StudentRequestDraft draft = StudentRequestDraft();
@@ -596,7 +654,11 @@ class StudentState extends ChangeNotifier {
       progress = p == null ? null : StudentProgress.fromDto(p);
       closedRequestCount = dto.closedRequestCount;
       latestClosed = closed == null ? null : _toHistory(closed);
-      latestClosedStatus = closedStatus;
+      latestClosedStatus =
+          closedStatus ??
+          (latestClosedStatus?.requestId == closed?.id && active == null
+              ? latestClosedStatus
+              : null);
       evidence = savedEvidence;
       certificateAvailable = certificate;
 
@@ -631,9 +693,34 @@ class StudentState extends ChangeNotifier {
     }
   }
 
+  Future<void> refreshStatus() async {
+    statusRefreshError = null;
+    await refreshDashboard(quiet: true);
+    final request = currentRequest;
+    if (_disposed || request == null || isDemo) return;
+    final read = _dashboardRead;
+    try {
+      final result = await _repo.fetchRequest(request.requestId);
+      if (_disposed || read != _dashboardRead) return;
+      if (result.summary.isActive) {
+        currentRequest = _toStatus(result.summary, result.departments);
+        progress = StudentProgress.fromDepartments(result.departments);
+      } else {
+        await refreshDashboard(quiet: true);
+      }
+    } on ApiException catch (error) {
+      if (_disposed || read != _dashboardRead) return;
+      statusRefreshError = _friendly(error);
+    } catch (_) {
+      if (_disposed || read != _dashboardRead) return;
+      statusRefreshError = 'Could not refresh the request. Please try again.';
+    }
+    notifyListeners();
+  }
+
   // ---- History: GET /student/requests ----
-  Future<void> loadHistory() async {
-    historyLoad = LoadState.loading;
+  Future<void> loadHistory({bool quiet = false}) async {
+    if (!quiet) historyLoad = LoadState.loading;
     historyError = null;
     notifyListeners();
     try {
@@ -641,10 +728,10 @@ class StudentState extends ChangeNotifier {
       history = list.where((r) => !r.isActive).map(_toHistory).toList();
       historyLoad = LoadState.ready;
     } on ApiException catch (e) {
-      historyLoad = LoadState.error;
+      if (!quiet || history.isEmpty) historyLoad = LoadState.error;
       historyError = _friendly(e);
     } catch (_) {
-      historyLoad = LoadState.error;
+      if (!quiet || history.isEmpty) historyLoad = LoadState.error;
       historyError = 'Unexpected error. Please try again.';
     }
     notifyListeners();
@@ -652,28 +739,36 @@ class StudentState extends ChangeNotifier {
 
   // ---- Request details: GET /student/requests/{id} ----
   Future<void> loadDetail([String? requestId]) async {
+    final read = ++_detailRead;
     // displayRequest also covers a request that completed at submit, before
     // the dashboard has been reloaded.
     final id =
         requestId ?? displayRequest?.requestId ?? latestClosed?.requestId;
     if (id == null) {
       detail = null;
+      detailRequestId = null;
       detailLoad = LoadState.ready;
       notifyListeners();
       return;
     }
+    if (detailRequestId != id) detail = null;
+    detailRequestId = id;
     detailLoad = LoadState.loading;
     detailError = null;
     notifyListeners();
     try {
-      detail = _toDetail(await _repo.fetchRequest(id));
+      final result = await _repo.fetchRequest(id);
+      if (_disposed || read != _detailRead) return;
+      detail = _toDetail(result);
       detailLoad = LoadState.ready;
     } on ApiException catch (e) {
+      if (_disposed || read != _detailRead) return;
       detailLoad = LoadState.error;
       detailError = e.isNotFound
           ? 'This request could not be found.'
           : _friendly(e);
     } catch (_) {
+      if (_disposed || read != _detailRead) return;
       detailLoad = LoadState.error;
       detailError = 'Unexpected error. Please try again.';
     }
@@ -724,8 +819,18 @@ class StudentState extends ChangeNotifier {
           submitError = 'You already have an active clearance request.';
           return SubmitOutcome.conflict;
         }
+        // A submit can finish immediately and only appear in closed history.
+        if (latestClosed != null &&
+            (!_hadDashboardBeforeSubmit ||
+                latestClosed?.requestId != _closedBeforeSubmit)) {
+          submitError =
+              'A saved request may be your earlier submission. Check your clearance history before submitting again.';
+          return SubmitOutcome.conflict;
+        }
       }
 
+      _hadDashboardBeforeSubmit = dashboardLoad == LoadState.ready;
+      _closedBeforeSubmit = latestClosed?.requestId;
       final created = await _repo.createRequest(
         registrationNumber: requestDetails.registrationNumber,
         fatherName: requestDetails.fatherName,
@@ -753,8 +858,11 @@ class StudentState extends ChangeNotifier {
       // Immediate completion: keep the returned results and ID, because the
       // request is no longer the dashboard's active request.
       latestClosedStatus = s.isActive ? null : status;
+      if (!s.isActive) latestClosed = _toHistory(s);
       // Progress comes from the dashboard. The confirmation screen reloads it.
-      progress = null;
+      progress = s.isActive
+          ? StudentProgress.fromDepartments(created.departments)
+          : null;
       dashboardLoad = LoadState.ready;
       dashboardError = null;
       return SubmitOutcome.success;
