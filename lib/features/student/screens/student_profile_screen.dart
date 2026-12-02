@@ -7,7 +7,14 @@ import '../widgets/student_profile_notice.dart';
 import '../state/student_state.dart';
 
 class StudentProfileScreen extends StatelessWidget {
-  const StudentProfileScreen({super.key});
+  const StudentProfileScreen({
+    super.key,
+    this.themeMode = ThemeMode.light,
+    this.onThemeModeChanged,
+  });
+
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode>? onThemeModeChanged;
 
   static const _missing = 'Not available yet';
 
@@ -92,6 +99,8 @@ class StudentProfileScreen extends StatelessWidget {
                         Text(
                           p == null
                               ? 'Profile details not available yet'
+                              : state.isDemo
+                              ? '${p.program} · Student'
                               : 'Student',
                           style: TextStyle(
                             fontSize: 12,
@@ -116,6 +125,43 @@ class StudentProfileScreen extends StatelessWidget {
                       _InfoRow('Semester', p?.semester ?? _missing, last: true),
                     ],
                   ),
+                  if (onThemeModeChanged != null) ...[
+                    const SizedBox(height: 22),
+                    const _SectionTitle('Appearance'),
+                    for (final (mode, icon, label) in const [
+                      (ThemeMode.light, Icons.light_mode_outlined, 'Light'),
+                      (ThemeMode.dark, Icons.dark_mode_outlined, 'Dark'),
+                      (
+                        ThemeMode.system,
+                        Icons.desktop_windows_outlined,
+                        'System Default',
+                      ),
+                    ]) ...[
+                      _Card(
+                        children: [
+                          ListTile(
+                            leading: Icon(icon),
+                            title: Text(label),
+                            trailing: Icon(
+                              mode == themeMode
+                                  ? Icons.radio_button_checked
+                                  : Icons.radio_button_unchecked,
+                              color: mode == themeMode
+                                  ? cs.primary
+                                  : cs.onSurfaceVariant,
+                            ),
+                            selected: mode == themeMode,
+                            selectedTileColor: cs.primaryContainer,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            onTap: () => onThemeModeChanged!(mode),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                  ],
                   const SizedBox(height: 22),
                   const _SectionTitle('Account'),
                   _Card(

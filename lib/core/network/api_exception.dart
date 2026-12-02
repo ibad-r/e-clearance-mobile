@@ -1,5 +1,5 @@
 class ApiException implements Exception {
-  ApiException({
+  const ApiException({
     required this.message,
     this.statusCode,
     this.code,

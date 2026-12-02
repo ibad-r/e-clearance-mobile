@@ -20,6 +20,11 @@ class StatusStyle {
       cs.onSurfaceVariant,
       Icons.schedule,
     ),
+    DepartmentStatus.waiting => StatusStyle(
+      'WAITING',
+      cs.onSurfaceVariant,
+      Icons.schedule,
+    ),
     DepartmentStatus.inReview => StatusStyle(
       'In review',
       cs.primary,
@@ -66,7 +71,7 @@ const kClearanceAreas = [
     'Laboratory',
     code: 'LABORATORY',
     note:
-    'Applies only if you have laboratory records or items. '
+        'Applies only if you have laboratory records or items. '
         'Shown as Not Required only after official verification.',
   ),
   ClearanceArea('Coordination Office', code: 'COORDINATION_OFFICE'),
@@ -74,10 +79,10 @@ const kClearanceAreas = [
 
 /// Matches by backend code first, then falls back to the display name.
 DepartmentStatusItem? findDepartment(
-    List<DepartmentStatusItem>? items,
-    String name, {
-      String? code,
-    }) {
+  List<DepartmentStatusItem>? items,
+  String name, {
+  String? code,
+}) {
   if (items == null) return null;
   if (code != null) {
     for (final d in items) {
@@ -116,10 +121,11 @@ class PillBadge extends StatelessWidget {
 }
 
 class StatusBadge extends StatelessWidget {
-  const StatusBadge({super.key, required this.status});
+  const StatusBadge({super.key, required this.status, this.prototype = false});
 
   /// null means the server has not reported this department.
   final DepartmentStatus? status;
+  final bool prototype;
 
   @override
   Widget build(BuildContext context) {
@@ -129,7 +135,14 @@ class StatusBadge extends StatelessWidget {
       return PillBadge(label: 'Not available', color: cs.onSurfaceVariant);
     }
     final style = StatusStyle.of(s, cs);
-    return PillBadge(label: style.label, color: style.color);
+    final label = prototype
+        ? switch (s) {
+            DepartmentStatus.actionRequired => 'ACTION_REQUIRED',
+            DepartmentStatus.notRequired => 'NOT_APPLICABLE',
+            _ => style.label.toUpperCase(),
+          }
+        : style.label;
+    return PillBadge(label: label, color: style.color);
   }
 }
 
@@ -150,12 +163,30 @@ class CardBox extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         color: cs.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: cs.outlineVariant),
       ),
       child: child,
     );
   }
+}
+
+class StudentProgressBar extends StatelessWidget {
+  const StudentProgressBar({super.key, required this.value});
+
+  final double value;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(6),
+    child: TweenAnimationBuilder<double>(
+      tween: Tween(end: value.clamp(0, 1).toDouble()),
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+      builder: (context, fraction, child) =>
+          LinearProgressIndicator(value: fraction, minHeight: 6),
+    ),
+  );
 }
 
 class SectionTitle extends StatelessWidget {
@@ -295,10 +326,8 @@ class ProgressSummary extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final p = progress;
     final lines = <String>[
-      if (p.actionRequiredCount > 0)
-        '${p.actionRequiredCount} need action',
-      if (p.undeterminedCount > 0)
-        '${p.undeterminedCount} not yet determined',
+      if (p.actionRequiredCount > 0) '${p.actionRequiredCount} need action',
+      if (p.undeterminedCount > 0) '${p.undeterminedCount} not yet determined',
       if (p.notRequiredCount > 0) '${p.notRequiredCount} not required',
     ];
     return Column(
@@ -306,7 +335,7 @@ class ProgressSummary extends StatelessWidget {
       children: [
         Text(
           '${p.clearedRequiredCount} of ${p.requiredCount} '
-              'required departments cleared',
+          'required departments cleared',
           style: TextStyle(
             fontSize: 12.5,
             fontWeight: FontWeight.w600,

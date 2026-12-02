@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../state/student_state.dart';
+import '../widgets/student_design.dart';
 import '../widgets/student_widgets.dart';
 import '../widgets/student_profile_notice.dart';
 
@@ -65,30 +66,42 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen>
               _RequestSection(state: state),
               const SizedBox(height: 14),
               if (ready && !state.hasActiveRequest) ...[
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: ElevatedButton.icon(
+                if (state.isDemo)
+                  StudentButton(
+                    'New Clearance Request',
                     onPressed: widget.onNewRequest,
-                    icon: const Icon(Icons.note_add_outlined, size: 18),
-                    label: const Text('New Clearance Request'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primary,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      textStyle: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                  )
+                else
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: ElevatedButton.icon(
+                      onPressed: widget.onNewRequest,
+                      icon: const Icon(Icons.note_add_outlined, size: 18),
+                      label: const Text('New Clearance Request'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.primary,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        textStyle: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                     ),
                   ),
-                ),
                 const SizedBox(height: 10),
               ],
-              if (ready)
+              if (ready && state.isDemo)
+                StudentButton(
+                  'View Clearance Status',
+                  outlined: true,
+                  onPressed: widget.onViewStatus,
+                )
+              else if (ready)
                 SizedBox(
                   width: double.infinity,
                   height: 48,
@@ -136,6 +149,13 @@ class _StudentDashboardScreenState extends State<StudentDashboardScreen>
               ),
               const SizedBox(height: 4),
               if (ready) _HistoryPreview(state: state),
+              if (state.isDemo) ...[
+                const SizedBox(height: 16),
+                Text(
+                  'All student data shown is demonstration data, not live university records.',
+                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+                ),
+              ],
             ],
           ),
         ),
@@ -239,15 +259,17 @@ class _RequestSection extends StatelessWidget {
         return CardBox(
           child: ErrorRetry(
             message:
-            state.dashboardError ??
+                state.dashboardError ??
                 'Could not load your dashboard. Please try again.',
             onRetry: () => state.refreshDashboard(),
           ),
         );
       case LoadState.ready:
         final r = state.displayRequest;
-        if (r == null) {
-          return _EmptyRequestCard(hasClosedRequests: state.closedRequestCount > 0);
+        if (r == null || (state.isDemo && r.departments.isEmpty)) {
+          return _EmptyRequestCard(
+            hasClosedRequests: !state.isDemo && state.closedRequestCount > 0,
+          );
         }
         final active = state.hasActiveRequest;
         return _RequestCard(
@@ -257,6 +279,8 @@ class _RequestSection extends StatelessWidget {
               : 'LATEST CLEARANCE REQUEST',
           // Progress is only returned for an active request.
           progress: active ? state.progress : null,
+          prototype: state.isDemo,
+          actionRequired: state.blockingDepartment != null,
         );
     }
   }
@@ -329,17 +353,23 @@ class _RequestCard extends StatelessWidget {
     required this.request,
     required this.label,
     required this.progress,
+    required this.prototype,
+    required this.actionRequired,
   });
 
   final StudentRequestStatus request;
   final String label;
   final StudentProgress? progress;
+  final bool prototype;
+  final bool actionRequired;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final r = request;
-    final badgeColor = r.overallStatus == 'Completed'
+    final badgeColor = prototype && actionRequired
+        ? cs.error
+        : r.completed
         ? const Color(0xFF16A34A)
         : cs.primary;
 
@@ -374,31 +404,61 @@ class _RequestCard extends StatelessWidget {
                   ],
                 ),
               ),
-              PillBadge(label: r.overallStatus, color: badgeColor),
+              PillBadge(
+                label: !prototype
+                    ? r.overallStatus
+                    : actionRequired
+                    ? 'ACTION_REQUIRED'
+                    : r.overallStatus.toUpperCase().replaceAll(' ', '_'),
+                color: badgeColor,
+              ),
             ],
           ),
-          if (progress != null) ...[
+          if (prototype &&
+              progress?.requiredCount != null &&
+              progress!.requiredCount > 0) ...[
+            const SizedBox(height: 14),
+            Text(
+              '${progress!.clearedRequiredCount} of ${progress!.requiredCount} areas cleared',
+            ),
+            const SizedBox(height: 8),
+            StudentProgressBar(
+              value: progress!.clearedRequiredCount / progress!.requiredCount,
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Departments are checked in order. A department on hold pauses the ones after it.',
+              style: TextStyle(fontSize: 12),
+            ),
+          ] else if (prototype && r.completed) ...[
+            const SizedBox(height: 14),
+            const Text('100% · All required departments are cleared.'),
+            const SizedBox(height: 8),
+            const StudentProgressBar(value: 1),
+          ] else if (progress != null) ...[
             const SizedBox(height: 14),
             ProgressSummary(progress: progress!),
           ],
-          const SizedBox(height: 16),
-          Text(
-            'Department progress',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: cs.onSurface,
-            ),
-          ),
-          const SizedBox(height: 8),
-          // Exactly what the server returned. No percentage, no locking.
-          if (r.departments.isEmpty)
+          if (!prototype) ...[
+            const SizedBox(height: 16),
             Text(
-              'Department statuses are not available yet.',
-              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-            )
-          else
-            for (final d in r.departments) _DepartmentRow(item: d),
+              'Department progress',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: cs.onSurface,
+              ),
+            ),
+            const SizedBox(height: 8),
+            // Exactly what the server returned. No percentage, no locking.
+            if (r.departments.isEmpty)
+              Text(
+                'Department statuses are not available yet.',
+                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+              )
+            else
+              for (final d in r.departments) _DepartmentRow(item: d),
+          ],
         ],
       ),
     );

@@ -4,7 +4,9 @@ import '../state/student_state.dart';
 import '../widgets/student_widgets.dart';
 
 class StudentHistoryScreen extends StatefulWidget {
-  const StudentHistoryScreen({super.key});
+  const StudentHistoryScreen({super.key, this.onViewRequest});
+
+  final ValueChanged<String>? onViewRequest;
 
   @override
   State<StudentHistoryScreen> createState() => _StudentHistoryScreenState();
@@ -72,7 +74,8 @@ class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
             alignment: Alignment.topCenter,
             child: CardBox(
               child: ErrorRetry(
-                message: state.historyError ??
+                message:
+                    state.historyError ??
                     'Could not load your clearance history.',
                 onRetry: () => state.loadHistory(),
               ),
@@ -84,19 +87,26 @@ class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
           onRefresh: state.loadHistory,
           child: state.history.isEmpty
               ? ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            children: const [
-              SizedBox(height: 120),
-              _EmptyState(),
-            ],
-          )
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  children: const [SizedBox(height: 120), _EmptyState()],
+                )
               : ListView.separated(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(20),
-            itemCount: state.history.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 10),
-            itemBuilder: (_, i) => _HistoryCard(item: state.history[i]),
-          ),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(20),
+                  itemCount: state.history.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (_, i) {
+                    final item = state.history[i];
+                    final id = item.requestId;
+                    return _HistoryCard(
+                      item: item,
+                      prototype: state.isDemo,
+                      onTap: id == null || widget.onViewRequest == null
+                          ? null
+                          : () => widget.onViewRequest!(id),
+                    );
+                  },
+                ),
         );
     }
   }
@@ -138,71 +148,88 @@ class _EmptyState extends StatelessWidget {
 }
 
 class _HistoryCard extends StatelessWidget {
-  const _HistoryCard({required this.item});
+  const _HistoryCard({required this.item, required this.prototype, this.onTap});
   final StudentHistoryItem item;
+  final bool prototype;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return CardBox(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Text(
-                  item.referenceNumber,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontFamily: 'monospace',
-                    color: cs.onSurfaceVariant,
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: CardBox(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Text(
+                    item.referenceNumber,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontFamily: 'monospace',
+                      color: cs.onSurfaceVariant,
+                    ),
                   ),
                 ),
-              ),
-              Container(
-                padding:
-                const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.lock_outline,
-                        size: 12, color: cs.onSurfaceVariant),
-                    const SizedBox(width: 4),
-                    Text(
-                      item.statusLabel,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.lock_outline,
+                        size: 12,
                         color: cs.onSurfaceVariant,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 4),
+                      Text(
+                        prototype
+                            ? item.statusLabel == 'Cancelled'
+                                  ? 'Withdrawn by student'
+                                  : item.statusLabel.toUpperCase()
+                            : item.statusLabel,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            item.type,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: cs.onSurface,
+              ],
             ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            item.dateLabel,
-            style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
-          ),
-        ],
+            const SizedBox(height: 8),
+            Text(
+              item.type,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: cs.onSurface,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              prototype
+                  ? 'Submitted ${item.dateLabel} · Demo record'
+                  : item.dateLabel,
+              style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+            ),
+          ],
+        ),
       ),
     );
   }
