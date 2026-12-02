@@ -14,6 +14,7 @@ abstract interface class StudentDataSource {
   });
   Future<List<StudentRequestSummaryDto>> listRequests();
   Future<StudentRequestDto> fetchRequest(String requestId);
+  Future<StudentRequestDto> recheck(String requestId);
 }
 
 /// Student API calls. Uses the shared ApiClient (Bearer token, 401 handling,
@@ -70,11 +71,23 @@ class StudentRepository implements StudentDataSource {
   /// [requestId] is the internal UUID, not the human-readable reference.
   @override
   Future<StudentRequestDto> fetchRequest(String requestId) async {
+    final data = await _api.get(_requestPath(requestId));
+    return StudentRequestDto.fromJson(data);
+  }
+
+  @override
+  Future<StudentRequestDto> recheck(String requestId) async {
+    final data = await _api.postWithoutBody(
+      '${_requestPath(requestId)}/recheck',
+    );
+    return StudentRequestDto.fromJson(data);
+  }
+
+  String _requestPath(String requestId) {
     final id = requestId.trim();
     if (id.isEmpty) {
       throw ArgumentError('requestId must not be empty');
     }
-    final data = await _api.get('/student/requests/${Uri.encodeComponent(id)}');
-    return StudentRequestDto.fromJson(data);
+    return '/student/requests/${Uri.encodeComponent(id)}';
   }
 }

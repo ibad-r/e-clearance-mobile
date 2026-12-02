@@ -12,8 +12,8 @@ class ApiClient {
     http.Client? httpClient,
     String? baseUrl,
     this.timeout = const Duration(seconds: 30),
-  })  : _http = httpClient ?? http.Client(),
-        baseUrl = baseUrl ?? ApiConfig.baseUrl;
+  }) : _http = httpClient ?? http.Client(),
+       baseUrl = baseUrl ?? ApiConfig.baseUrl;
 
   final http.Client _http;
   final String baseUrl;
@@ -28,41 +28,71 @@ class ApiClient {
   Future<dynamic> get(String path) => _send('GET', path);
 
   Future<dynamic> post(String path, {Map<String, dynamic>? body}) =>
-      _send('POST', path, body: body);
+      _send('POST', path, body: body ?? const {});
+
+  Future<dynamic> postPublic(
+    String path, {
+    required Map<String, dynamic> body,
+    int? expectedStatus,
+  }) => _send(
+    'POST',
+    path,
+    body: body,
+    authenticated: false,
+    expectedStatus: expectedStatus,
+  );
+
+  Future<dynamic> postWithoutBody(String path) => _send('POST', path);
 
   Future<dynamic> _send(
-      String method,
-      String path, {
-        Map<String, dynamic>? body,
-      }) async {
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+    bool authenticated = true,
+    int? expectedStatus,
+  }) async {
     final uri = Uri.parse('$baseUrl$path');
+    final token = authenticated ? authToken : null;
     final headers = <String, String>{
       'Accept': 'application/json',
-      if (method == 'POST') 'Content-Type': 'application/json',
-      if (authToken != null) 'Authorization': 'Bearer $authToken',
+      if (body != null) 'Content-Type': 'application/json',
+      if (token != null) 'Authorization': 'Bearer $token',
     };
 
     final http.Response response;
     try {
       final request = method == 'GET'
           ? _http.get(uri, headers: headers)
-          : _http.post(uri, headers: headers, body: jsonEncode(body ?? {}));
+          : _http.post(
+              uri,
+              headers: headers,
+              body: body == null ? null : jsonEncode(body),
+            );
       response = await request.timeout(timeout);
     } on TimeoutException {
       throw ApiException.network(
-          'The server took too long to respond. Please try again.');
+        'The server took too long to respond. Please try again.',
+      );
     } on SocketException {
       throw ApiException.network(
-          'Cannot reach the server. Check your connection and try again.');
+        'Cannot reach the server. Check your connection and try again.',
+      );
     } on http.ClientException {
       throw ApiException.network(
-          'Cannot reach the server. Check your connection and try again.');
+        'Cannot reach the server. Check your connection and try again.',
+      );
     }
 
-    return _handle(response);
+    if (expectedStatus != null &&
+        response.statusCode >= 200 &&
+        response.statusCode < 300 &&
+        response.statusCode != expectedStatus) {
+      throw const ApiException(message: 'Unexpected response from the server.');
+    }
+    return _handle(response, token);
   }
 
-  dynamic _handle(http.Response response) {
+  dynamic _handle(http.Response response, String? token) {
     dynamic decoded;
     if (response.body.isNotEmpty) {
       try {
@@ -81,7 +111,7 @@ class ApiClient {
       return decoded;
     }
 
-    if (status == 401 && authToken != null) {
+    if (status == 401 && token != null && authToken == token) {
       onUnauthorized?.call();
     }
     throw ApiException.fromResponse(status, decoded);

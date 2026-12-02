@@ -8,6 +8,7 @@ import '../../../core/auth/auth_user.dart';
 import '../../../core/network/api_exception.dart';
 import '../models/student_api_models.dart';
 import 'student_demo_repository.dart';
+import 'student_signup.dart';
 import 'student_signup_mock.dart';
 
 /// Opt-in, device-local authentication and data for the Student prototype.
@@ -67,7 +68,7 @@ class StudentDemoAuth {
 
   Future<AuthUser> login(String identifier, String password) async {
     await Future<void>.delayed(latency);
-    final normalized = StudentSignupMock.normalizeEmail(identifier);
+    final normalized = normalizeStudentEmail(identifier);
     var email = normalized;
     if (normalized == sampleSapId) {
       email = sampleEmail;

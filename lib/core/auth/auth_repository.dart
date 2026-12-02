@@ -39,7 +39,7 @@ class AuthRepository {
   }) async {
     final dynamic data;
     try {
-      data = await _api.post('/auth/login', body: body);
+      data = await _api.postPublic('/auth/login', body: body);
     } on ApiException catch (e) {
       if (e.isUnauthorized) {
         throw ApiException(
