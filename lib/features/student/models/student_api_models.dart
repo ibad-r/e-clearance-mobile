@@ -42,6 +42,7 @@ DateTime? _optDate(Map<String, dynamic> m, String key) {
 // ---------------------------------------------------------------------------
 enum DepartmentApiStatus {
   pending,
+  waiting,
   inReview,
   cleared,
   actionRequired,
@@ -54,10 +55,11 @@ enum DepartmentApplicability { mandatory, notRequired, undetermined, unknown }
 DepartmentApiStatus parseApiDepartmentStatus(String? raw) {
   final s = switch (raw) {
     'PENDING' => DepartmentApiStatus.pending,
+    'WAITING' => DepartmentApiStatus.waiting,
     'IN_REVIEW' => DepartmentApiStatus.inReview,
     'CLEARED' => DepartmentApiStatus.cleared,
     'ACTION_REQUIRED' => DepartmentApiStatus.actionRequired,
-    'NOT_REQUIRED' => DepartmentApiStatus.notRequired,
+    'NOT_REQUIRED' || 'NOT_APPLICABLE' => DepartmentApiStatus.notRequired,
     _ => DepartmentApiStatus.unknown,
   };
   if (s == DepartmentApiStatus.unknown) {
@@ -101,7 +103,7 @@ class DepartmentDto {
   /// Explicit backend exemption. Separate from cleared.
   bool get isExempt =>
       applicability == DepartmentApplicability.notRequired ||
-          status == DepartmentApiStatus.notRequired;
+      status == DepartmentApiStatus.notRequired;
 
   /// Reason to display, or null when there is nothing safe to show.
   String? get visibleReason {

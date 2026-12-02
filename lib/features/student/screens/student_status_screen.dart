@@ -1,12 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../state/student_state.dart';
+import '../widgets/student_design.dart';
+import '../widgets/student_recheck.dart';
 import '../widgets/student_widgets.dart';
 
 class StudentStatusScreen extends StatelessWidget {
-  const StudentStatusScreen({super.key, required this.onViewDetails});
+  const StudentStatusScreen({
+    super.key,
+    required this.onViewDetails,
+    this.onViewDepartment,
+  });
 
   final VoidCallback onViewDetails;
+  final ValueChanged<DepartmentStatusItem>? onViewDepartment;
 
   @override
   Widget build(BuildContext context) {
@@ -65,7 +72,7 @@ class StudentStatusScreen extends StatelessWidget {
         CardBox(
           child: ErrorRetry(
             message:
-            state.dashboardError ??
+                state.dashboardError ??
                 'Could not load your clearance status. Please try again.',
             onRetry: () => state.refreshDashboard(),
           ),
@@ -75,27 +82,48 @@ class StudentStatusScreen extends StatelessWidget {
 
     // The active request, or else the latest closed one (for example a request
     // that the server completed automatically at submit).
-    final request = state.displayRequest;
+    final displayed = state.displayRequest;
+    final request = state.isDemo && displayed?.departments.isEmpty == true
+        ? null
+        : displayed;
     final progress = state.hasActiveRequest ? state.progress : null;
+    final blocker = state.blockingDepartment;
+    final sequential =
+        state.isDemo ||
+        request?.departments.any(
+              (item) => item.status == DepartmentStatus.waiting,
+            ) ==
+            true;
 
     return [
       _RequestSummary(
         request: request,
         progress: progress,
         hasClosedRequests: state.closedRequestCount > 0,
+        blocker: state.isDemo ? blocker : null,
+        prototype: state.isDemo,
       ),
       const SizedBox(height: 14),
-      InfoBanner(
-        icon: Icons.info_outline,
-        child: Text(
-          'Each department is shown independently. '
-              'No processing order is assumed.',
-          style: TextStyle(fontSize: 12.5, color: cs.onPrimaryContainer),
+      if (sequential && blocker != null)
+        InfoBanner(
+          icon: Icons.error_outline,
+          child: Text(
+            'Action required: ${blocker.name}. ${blocker.reason ?? ''}. '
+            'The next departments will be checked after this issue is resolved and verified.',
+          ),
+        )
+      else if (!sequential)
+        InfoBanner(
+          icon: Icons.info_outline,
+          child: Text(
+            'Each department is shown independently. '
+            'No processing order is assumed.',
+            style: TextStyle(fontSize: 12.5, color: cs.onPrimaryContainer),
+          ),
         ),
-      ),
       const SizedBox(height: 20),
       Text(
-        'Departments',
+        sequential ? 'Departments, in order' : 'Departments',
         style: TextStyle(
           fontSize: 15,
           fontWeight: FontWeight.w700,
@@ -103,17 +131,76 @@ class StudentStatusScreen extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 10),
-      for (final area in kClearanceAreas)
-        _DepartmentCard(
-          area: area,
-          item: findDepartment(
-            request?.departments,
-            area.name,
-            code: area.code,
+      if (request != null || !state.isDemo)
+        for (final (index, area) in kClearanceAreas.indexed) ...[
+          _DepartmentCard(
+            area: area,
+            item: findDepartment(
+              request?.departments,
+              area.name,
+              code: area.code,
+            ),
+            step: sequential ? index + 1 : null,
+            isBlocking: blocker?.code != null && blocker?.code == area.code,
+            prototype: state.isDemo,
+            onTap: (item) {
+              if (item != null && state.isDemo && onViewDepartment != null) {
+                onViewDepartment!(item);
+              } else {
+                onViewDetails();
+              }
+            },
           ),
-          onTap: onViewDetails,
-        ),
+          if (state.canRecheck && blocker?.code == area.code) ...[
+            const StudentRecheckCard(),
+            const SizedBox(height: 12),
+          ],
+        ],
       const SizedBox(height: 6),
+      if (state.isDemo && request?.completed == true) ...[
+        if (state.certificateAvailable)
+          CardBox(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SectionTitle('Certificate available'),
+                const Text('Confirmed by the clearance system.'),
+                const SizedBox(height: 12),
+                StudentButton(
+                  'View Certificate',
+                  outlined: true,
+                  icon: Icons.workspace_premium_outlined,
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      title: const Text('Clearance Certificate'),
+                      content: Text(
+                        'Demo certificate · ${request!.referenceNumber}\n'
+                        'Clearance completed for ${state.profile?.name ?? 'Student'}.',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text('Close'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          StudentDemoNote(
+            'PROTOTYPE ONLY · DEMO DATA',
+            action: 'Simulate: system confirms certificate is available',
+            onPressed: state.isConfirmingCertificate
+                ? null
+                : state.confirmCertificate,
+          ),
+        if (state.recheckError case final error?) Text(error),
+        const SizedBox(height: 12),
+      ],
       InfoBanner(
         icon: Icons.school_outlined,
         child: RichText(
@@ -130,7 +217,7 @@ class StudentStatusScreen extends StatelessWidget {
               ),
               TextSpan(
                 text:
-                'once you are cleared by all required '
+                    'once you are cleared by all required '
                     'areas, take your cleared certificate to the '
                     'Examination Department. It verifies the '
                     'certificate and issues your final '
@@ -169,11 +256,15 @@ class _RequestSummary extends StatelessWidget {
     required this.request,
     required this.progress,
     required this.hasClosedRequests,
+    required this.prototype,
+    this.blocker,
   });
 
   final StudentRequestStatus? request;
   final StudentProgress? progress;
   final bool hasClosedRequests;
+  final bool prototype;
+  final DepartmentStatusItem? blocker;
 
   @override
   Widget build(BuildContext context) {
@@ -197,9 +288,9 @@ class _RequestSummary extends StatelessWidget {
             Text(
               hasClosedRequests
                   ? 'Your latest request is closed. '
-                  'See your history on the dashboard.'
+                        'See your history on the dashboard.'
                   : 'Department statuses appear here after a clearance '
-                  'request has been submitted.',
+                        'request has been submitted.',
               style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
             ),
           ],
@@ -207,9 +298,15 @@ class _RequestSummary extends StatelessWidget {
       );
     }
 
-    final badgeColor = r.overallStatus == 'Completed'
+    final badgeColor = blocker != null
+        ? cs.error
+        : r.completed
         ? const Color(0xFF16A34A)
         : cs.primary;
+    final fraction = r.completed
+        ? 1.0
+        : (progress?.clearedRequiredCount ?? 0) /
+              (progress?.requiredCount ?? 1);
 
     return CardBox(
       padding: const EdgeInsets.all(14),
@@ -229,15 +326,49 @@ class _RequestSummary extends StatelessWidget {
                   ),
                 ),
               ),
-              PillBadge(label: r.overallStatus, color: badgeColor),
+              PillBadge(
+                label: blocker != null
+                    ? 'ACTION_REQUIRED'
+                    : prototype
+                    ? r.overallStatus.toUpperCase().replaceAll(' ', '_')
+                    : r.overallStatus,
+                color: badgeColor,
+              ),
             ],
           ),
           const SizedBox(height: 6),
+          if (prototype && r.reasonLabel != null) ...[
+            Text(
+              'Clearance reason',
+              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+            ),
+            Text(
+              r.reasonLabel!,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 4),
+          ],
           Text(
             'Submitted ${r.submittedOn}',
             style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
           ),
-          if (progress != null) ...[
+          if (prototype &&
+              (r.completed || (progress?.requiredCount ?? 0) > 0)) ...[
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Overall progress'),
+                Text('${(fraction * 100).round()}%'),
+              ],
+            ),
+            const SizedBox(height: 8),
+            StudentProgressBar(value: fraction),
+            if (r.completed) ...[
+              const SizedBox(height: 12),
+              const Text('All required departments are cleared.'),
+            ],
+          ] else if (progress != null) ...[
             const SizedBox(height: 14),
             ProgressSummary(progress: progress!),
           ],
@@ -252,11 +383,17 @@ class _DepartmentCard extends StatelessWidget {
     required this.area,
     required this.item,
     required this.onTap,
+    required this.step,
+    required this.isBlocking,
+    required this.prototype,
   });
 
   final ClearanceArea area;
   final DepartmentStatusItem? item;
-  final VoidCallback onTap;
+  final ValueChanged<DepartmentStatusItem?> onTap;
+  final int? step;
+  final bool isBlocking;
+  final bool prototype;
 
   @override
   Widget build(BuildContext context) {
@@ -267,6 +404,10 @@ class _DepartmentCard extends StatelessWidget {
     final String caption;
     if (i == null) {
       caption = 'No data from the server yet';
+    } else if (i.status == DepartmentStatus.waiting) {
+      caption =
+          reason ??
+          'Waiting for the previous department. This area has not been checked yet.';
     } else if (i.status == DepartmentStatus.undetermined) {
       caption = 'Whether this department applies has not been decided yet.';
     } else {
@@ -275,19 +416,45 @@ class _DepartmentCard extends StatelessWidget {
 
     return InkWell(
       borderRadius: BorderRadius.circular(14),
-      onTap: onTap,
+      onTap: () => onTap(item),
       child: Container(
         width: double.infinity,
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: cs.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: cs.outlineVariant),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: isBlocking ? cs.error : cs.outlineVariant),
+          boxShadow: isBlocking
+              ? [
+                  BoxShadow(
+                    color: cs.error.withValues(alpha: .2),
+                    spreadRadius: 2,
+                  ),
+                ]
+              : null,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (step != null) ...[
+              Text(
+                'Step $step of ${kClearanceAreas.length}',
+                style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+              ),
+              const SizedBox(height: 6),
+            ],
+            if (isBlocking && step != null) ...[
+              Text(
+                'CURRENT BLOCKING DEPARTMENT',
+                style: TextStyle(
+                  color: cs.error,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+            ],
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -301,32 +468,25 @@ class _DepartmentCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                Icon(
-                  Icons.chevron_right,
-                  size: 20,
-                  color: cs.onSurfaceVariant,
-                ),
+                Icon(Icons.chevron_right, size: 20, color: cs.onSurfaceVariant),
               ],
             ),
             const SizedBox(height: 8),
-            StatusBadge(status: i?.status),
+            StatusBadge(status: i?.status, prototype: prototype),
             const SizedBox(height: 8),
             Text(
               caption,
               style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
             ),
-            if (reason != null) ...[
+            if (reason != null && i?.status != DepartmentStatus.waiting) ...[
               const SizedBox(height: 4),
               // Plain text only. The reason comes from the backend.
-              Text(
-                reason,
-                style: TextStyle(fontSize: 12, color: cs.onSurface),
-              ),
+              Text(reason, style: TextStyle(fontSize: 12, color: cs.onSurface)),
             ],
             if (area.note != null) ...[
               const SizedBox(height: 4),
               Text(
-                area.note!,
+                prototype ? 'Conditional · If Required' : area.note!,
                 style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
               ),
             ],

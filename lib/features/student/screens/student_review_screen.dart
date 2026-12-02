@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../state/student_state.dart';
+import '../widgets/student_design.dart';
 import 'student_confirmation_screen.dart';
 
 class StudentReviewScreen extends StatefulWidget {
@@ -20,6 +21,7 @@ class _StudentReviewScreenState extends State<StudentReviewScreen> {
   // Snapshot of the values being reviewed. They cannot change while this
   // screen is open, and the form is cleared after a successful submit.
   late final StudentProfile? _reviewedProfile;
+  late final StudentProfile? _demoDetails;
   late final String _name;
   late final String _sapId;
   late final String _registration;
@@ -33,8 +35,9 @@ class _StudentReviewScreenState extends State<StudentReviewScreen> {
     super.initState();
     final state = context.read<StudentState>();
     final d = state.draft;
-    final p = state.profile;
-    _reviewedProfile = p;
+    final p = state.requestProfile;
+    _reviewedProfile = state.profile;
+    _demoDetails = state.isDemo ? p : null;
     _name = state.profile?.name ?? _missing;
     _sapId = state.profile?.sapId ?? _missing;
     _registration = p?.registrationNumber ?? _missing;
@@ -53,19 +56,25 @@ class _StudentReviewScreenState extends State<StudentReviewScreen> {
 
     final outcome = await state.submitRequest(
       reviewedProfile: _reviewedProfile,
+      demoDetails: _demoDetails,
     );
     if (!mounted) return;
 
     switch (outcome) {
       case SubmitOutcome.success:
         state.draft.clear();
-        nav.pushReplacement(
-          MaterialPageRoute(
-            builder: (_) => ChangeNotifierProvider<StudentState>.value(
-              value: state,
-              child: StudentConfirmationScreen(onGoToTab: widget.onGoToTab),
-            ),
+        final theme = Theme.of(context);
+        Widget confirmation(BuildContext context) => Theme(
+          data: theme,
+          child: ChangeNotifierProvider<StudentState>.value(
+            value: state,
+            child: StudentConfirmationScreen(onGoToTab: widget.onGoToTab),
           ),
+        );
+        nav.pushReplacement(
+          state.isDemo
+              ? studentSlideRoute(confirmation)
+              : MaterialPageRoute(builder: confirmation),
         );
       case SubmitOutcome.conflict:
         messenger.showSnackBar(

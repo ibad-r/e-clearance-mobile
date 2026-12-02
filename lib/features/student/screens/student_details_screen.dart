@@ -4,7 +4,9 @@ import '../state/student_state.dart';
 import '../widgets/student_widgets.dart';
 
 class StudentDetailsScreen extends StatefulWidget {
-  const StudentDetailsScreen({super.key});
+  const StudentDetailsScreen({super.key, this.requestId});
+
+  final String? requestId;
 
   @override
   State<StudentDetailsScreen> createState() => _StudentDetailsScreenState();
@@ -20,9 +22,12 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen>
     WidgetsBinding.instance.addObserver(this);
     // After the first frame, so listeners are not notified during build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.read<StudentState>().loadDetail();
+      if (mounted) _reload();
     });
   }
+
+  Future<void> _reload() =>
+      context.read<StudentState>().loadDetail(widget.requestId);
 
   @override
   void dispose() {
@@ -35,7 +40,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState lifecycleState) {
     if (lifecycleState == AppLifecycleState.resumed && mounted) {
-      context.read<StudentState>().loadDetail();
+      _reload();
     }
   }
 
@@ -75,7 +80,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen>
             ),
             Expanded(
               child: RefreshIndicator(
-                onRefresh: () => context.read<StudentState>().loadDetail(),
+                onRefresh: _reload,
                 child: SingleChildScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
@@ -94,7 +99,9 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen>
 
     // A request that completed at submit is no longer "active", but its saved
     // results can still be opened.
-    if (state.displayRequest == null && state.latestClosed == null) {
+    if (widget.requestId == null &&
+        state.displayRequest == null &&
+        state.latestClosed == null) {
       return CardBox(
         child: Text(
           'There is no request to show.',
@@ -112,9 +119,9 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen>
       return CardBox(
         child: ErrorRetry(
           message:
-          state.detailError ??
+              state.detailError ??
               'Could not load the request details. Please try again.',
-          onRetry: () => state.loadDetail(),
+          onRetry: _reload,
         ),
       );
     }
@@ -237,7 +244,7 @@ class _StudentDetailsScreenState extends State<StudentDetailsScreen>
                 ),
                 TextSpan(
                   text:
-                  'once you are cleared by all '
+                      'once you are cleared by all '
                       'required areas, take your cleared '
                       'certificate to the Examination '
                       'Department. It verifies the '
@@ -319,10 +326,13 @@ class _DepartmentRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  caption,
+                  i?.status == DepartmentStatus.waiting
+                      ? reason ?? 'This department has not been checked yet.'
+                      : caption,
                   style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
                 ),
-                if (reason != null) ...[
+                if (reason != null &&
+                    i?.status != DepartmentStatus.waiting) ...[
                   const SizedBox(height: 4),
                   // Plain text only. The reason comes from the backend.
                   Text(
