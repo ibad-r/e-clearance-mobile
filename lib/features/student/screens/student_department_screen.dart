@@ -346,7 +346,7 @@ class _FeeIssue extends StatelessWidget {
           '2. Upload a clear photo or screenshot of the payment receipt below.',
         ),
         const SizedBox(height: 6),
-        const Text('3. Tap Dobara Verify to ask the system to check again.'),
+        const Text('3. Tap Recheck Clearance to check for updates.'),
       ],
     ),
   );
