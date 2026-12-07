@@ -24,7 +24,11 @@ class StudentRecheckCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionTitle('Resolved the issue?'),
+          SectionTitle(
+            state.blockingDepartment == null
+                ? 'Check your clearance'
+                : 'Resolved the issue?',
+          ),
           const Text(
             'Ask the system to check again. Departments after the blocker are checked only after it is cleared.',
           ),
@@ -38,10 +42,10 @@ class StudentRecheckCard extends StatelessWidget {
           const SizedBox(height: 12),
           StudentButton(
             state.isRechecking
-                ? 'Verifying...'
+                ? 'Checking...'
                 : error != null
-                ? 'Dobara Verify · Try again'
-                : 'Dobara Verify',
+                ? 'Try Again'
+                : 'Recheck Clearance',
             loading: state.isRechecking,
             onPressed: state.isUpdatingEvidence ? null : state.recheck,
           ),
