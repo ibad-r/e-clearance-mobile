@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/network/api_exception.dart';
+import '../data/student_signup.dart';
 import '../data/student_signup_mock.dart';
+import '../data/student_signup_repository.dart';
 import '../widgets/student_design.dart';
 
 enum _SignupStep { universityEmail, otp, profile, success }
@@ -12,7 +14,7 @@ enum _SignupStep { universityEmail, otp, profile, success }
 class StudentSignupScreen extends StatefulWidget {
   const StudentSignupScreen({super.key, required this.signup});
 
-  final StudentSignupMock signup;
+  final StudentSignup signup;
 
   @override
   State<StudentSignupScreen> createState() => _StudentSignupScreenState();
@@ -23,32 +25,41 @@ class _StudentSignupScreenState extends State<StudentSignupScreen> {
   final _code = TextEditingController();
   final _registration = TextEditingController();
   final _fatherName = TextEditingController();
+  final _liveSemester = TextEditingController();
   final _password = TextEditingController();
   final _confirmation = TextEditingController();
   final _emailForm = GlobalKey<FormState>();
   final _profileForm = GlobalKey<FormState>();
   Timer? _timer;
   _SignupStep _step = _SignupStep.universityEmail;
-  String? _proof;
+  StudentSignupVerification? _verification;
   String? _semester;
   String? _busy;
   String? _error;
   String? _message;
+  String? _deliveryMessage;
+  bool _completionUncertain = false;
   int _redirect = 5;
   bool _showPassword = false;
   bool _showConfirmation = false;
 
-  StudentSignupMock get _signup => widget.signup;
-  String get _normalizedEmail => StudentSignupMock.normalizeEmail(_email.text);
+  StudentSignup get _signup => widget.signup;
+  StudentSignupMock? get _demo =>
+      _signup is StudentSignupMock ? _signup as StudentSignupMock : null;
+  int get _minimumPasswordLength => _demo == null ? 12 : 8;
+  String get _normalizedEmail => normalizeStudentEmail(_email.text);
 
   @override
   void dispose() {
     _timer?.cancel();
+    _verification = null;
+    _signup.changeEmail();
     for (final controller in [
       _email,
       _code,
       _registration,
       _fatherName,
+      _liveSemester,
       _password,
       _confirmation,
     ]) {
@@ -66,7 +77,11 @@ class _StudentSignupScreenState extends State<StudentSignupScreen> {
     });
   }
 
-  Future<void> _run(String label, Future<void> Function() action) async {
+  Future<void> _run(
+    String label,
+    Future<void> Function() action, {
+    bool completing = false,
+  }) async {
     if (_busy != null) return;
     FocusScope.of(context).unfocus();
     setState(() {
@@ -77,7 +92,31 @@ class _StudentSignupScreenState extends State<StudentSignupScreen> {
     try {
       await action();
     } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (!mounted) return;
+      if (error.code == 'INVALID_SIGNUP_PROOF' ||
+          error.code == 'SIGNUP_PROOF_EXPIRED') {
+        _restartVerification();
+      } else if (completing &&
+          _demo == null &&
+          (error.isNetworkError || error.isServerError)) {
+        setState(() {
+          _completionUncertain = true;
+          _error =
+              'We could not confirm whether your account was created. Try signing in with this email.';
+        });
+      } else {
+        setState(
+          () => _error = switch (error.code) {
+            'INVALID_SIGNUP_CODE' =>
+              'Invalid or expired verification code. Check the code or request a new one.',
+            'VALIDATION_ERROR' =>
+              'Check the information you entered and try again.',
+            'SIGNUP_UNAVAILABLE' =>
+              'Student signup is temporarily unavailable. Please try again.',
+            _ => error.message,
+          },
+        );
+      }
     } catch (_) {
       if (mounted) {
         setState(() => _error = 'Something went wrong. Please try again.');
@@ -107,21 +146,33 @@ class _StudentSignupScreenState extends State<StudentSignupScreen> {
   }
 
   void _send({bool resend = false}) {
+    if (_busy != null || (resend && _signup.resendRemaining > Duration.zero)) {
+      return;
+    }
     if (!resend && !_emailForm.currentState!.validate()) return;
     _run('Sending code…', () async {
-      await _signup.start(email: _normalizedEmail);
+      final message = await _signup.start(email: _normalizedEmail);
       if (!mounted) return;
       _code.clear();
-      _proof = null;
+      _verification = null;
+      _deliveryMessage = message;
       _goTo(_SignupStep.otp);
-      if (resend) setState(() => _message = 'A new demo code is ready.');
+      if (resend && _demo != null) {
+        setState(() => _message = 'A new demo code is ready.');
+      }
       _tick();
     });
   }
 
   void _verify() {
-    if (_proof != null) {
+    if (_busy != null) return;
+    if (_verification != null) {
+      if (!_proofIsCurrent()) return;
       _goTo(_SignupStep.profile);
+      return;
+    }
+    if (_signup.codeExpired) {
+      setState(() => _error = 'This code has expired. Request a new code.');
       return;
     }
     if (_code.text.length != 6) {
@@ -134,35 +185,54 @@ class _StudentSignupScreenState extends State<StudentSignupScreen> {
         otp: _code.text,
       );
       if (!mounted) return;
-      setState(() => _proof = proof);
+      setState(() => _verification = proof);
     });
   }
 
   void _complete() {
+    if (_busy != null || !_proofIsCurrent()) return;
     if (!_profileForm.currentState!.validate()) return;
     _run('Creating account…', () async {
       await _signup.complete(
         StudentSignupProfile(
-          signupProof: _proof!,
+          signupProof: _verification!.proof,
           password: _password.text,
           confirmPassword: _confirmation.text,
           registrationNumber: _registration.text,
           fatherName: _fatherName.text,
-          semester: _semester!,
+          semester: _demo == null ? _liveSemester.text : _semester!,
         ),
       );
       if (!mounted) return;
+      _verification = null;
+      _completionUncertain = false;
       _password.clear();
       _confirmation.clear();
       _goTo(_SignupStep.success);
       _tick();
-    });
+    }, completing: true);
+  }
+
+  bool _proofIsCurrent() {
+    final proof = _verification;
+    if (proof != null && DateTime.now().isBefore(proof.expiresAt)) return true;
+    _restartVerification();
+    return false;
+  }
+
+  void _restartVerification() {
+    _changeEmail();
+    setState(
+      () =>
+          _error = 'Verification has expired. Request a new code to continue.',
+    );
   }
 
   void _changeEmail() {
     _timer?.cancel();
     _signup.changeEmail();
-    _proof = null;
+    _verification = null;
+    _deliveryMessage = null;
     _code.clear();
     _goTo(_SignupStep.universityEmail);
   }
@@ -244,7 +314,8 @@ class _StudentSignupScreenState extends State<StudentSignupScreen> {
                   ],
                 ),
               )
-            : _step == _SignupStep.universityEmail &&
+            : _demo != null &&
+                  _step == _SignupStep.universityEmail &&
                   MediaQuery.viewInsetsOf(context).bottom == 0
             ? const SafeArea(
                 top: false,
@@ -313,17 +384,23 @@ class _StudentSignupScreenState extends State<StudentSignupScreen> {
             keyboardType: TextInputType.emailAddress,
             autofillHints: const [AutofillHints.email],
             autocorrect: false,
-            validator: StudentSignupMock.validateEmail,
+            validator: _demo == null
+                ? StudentSignupRepository.validateEmail
+                : StudentSignupMock.validateEmail,
             onFieldSubmitted: (_) => _send(),
-            decoration: const InputDecoration(
-              hintText: 'student@students.demo.riphah.edu',
-              prefixIcon: Icon(Icons.mail_outline, size: 20),
+            decoration: InputDecoration(
+              hintText: _demo == null
+                  ? 'name@students.riphah.edu.pk'
+                  : 'student@students.demo.riphah.edu',
+              prefixIcon: const Icon(Icons.mail_outline, size: 20),
             ),
           ),
         ],
       ),
     ),
     if (_error case final error?) _errorText(colors, error),
+    if (_completionUncertain)
+      TextButton(onPressed: _finish, child: const Text('Go to Login')),
     const SizedBox(height: 20),
     StudentButton(
       _busy ?? 'Continue',
@@ -340,12 +417,14 @@ class _StudentSignupScreenState extends State<StudentSignupScreen> {
   ];
 
   List<Widget> _otpFields(ColorScheme colors) {
-    final verified = _proof != null;
+    final verified = _verification != null;
     final seconds = (_signup.resendRemaining.inMilliseconds / 1000).ceil();
     return [
-      const StudentHeading(
+      StudentHeading(
         'Verify Your Email',
-        subtitle: 'We have sent a verification code to your university email.',
+        subtitle:
+            _deliveryMessage ??
+            'We have sent a verification code to your university email.',
       ),
       const SizedBox(height: 10),
       Text(
@@ -405,7 +484,7 @@ class _StudentSignupScreenState extends State<StudentSignupScreen> {
         Padding(
           padding: const EdgeInsets.only(top: 12),
           child: Text(
-            'Resend OTP in 0:${seconds.toString().padLeft(2, '0')}',
+            'Resend OTP in ${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}',
             textAlign: TextAlign.center,
             style: TextStyle(color: colors.onSurfaceVariant),
           ),
@@ -423,18 +502,20 @@ class _StudentSignupScreenState extends State<StudentSignupScreen> {
           child: const Text('Change Email'),
         ),
       ),
-      const SizedBox(height: 16),
-      const StudentDemoNote(
-        'Prototype only. No real code is delivered. Use 123456 to continue.',
-      ),
-      if (!verified) ...[
+      if (_demo != null) ...[
+        const SizedBox(height: 16),
+        const StudentDemoNote(
+          'Prototype only. No real code is delivered. Use 123456 to continue.',
+        ),
+      ],
+      if (_demo case final demo? when !verified) ...[
         const SizedBox(height: 12),
         StudentDemoNote(
           'PROTOTYPE ONLY · DEMO DATA',
           action: 'Simulate: code expired',
           onPressed: _busy == null
               ? () {
-                  _signup.expireCode();
+                  demo.expireCode();
                   setState(
                     () => _error = 'This code has expired. Request a new code.',
                   );
@@ -466,9 +547,10 @@ class _StudentSignupScreenState extends State<StudentSignupScreen> {
             enabled: _busy == null,
             textInputAction: TextInputAction.next,
             decoration: const InputDecoration(hintText: 'RIU-2022-CS-0187'),
-            validator: (value) => (value ?? '').trim().isEmpty
-                ? 'Registration number is required.'
-                : null,
+            validator: (value) => validateStudentSignupField(
+              value,
+              'Registration number is required.',
+            ),
           ),
           const SizedBox(height: 16),
           const StudentFieldLabel("Father's Name"),
@@ -479,27 +561,37 @@ class _StudentSignupScreenState extends State<StudentSignupScreen> {
             textCapitalization: TextCapitalization.words,
             textInputAction: TextInputAction.next,
             decoration: const InputDecoration(hintText: "Father's full name"),
-            validator: (value) => (value ?? '').trim().isEmpty
-                ? "Father's name is required."
-                : null,
+            validator: (value) =>
+                validateStudentSignupField(value, "Father's name is required."),
           ),
           const SizedBox(height: 16),
           const StudentFieldLabel('Semester'),
-          DropdownButtonFormField<String>(
-            key: const Key('student-signup-semester'),
-            initialValue: _semester,
-            isExpanded: true,
-            hint: const Text('Select semester'),
-            items: [
-              for (final semester in StudentSignupMock.semesters)
-                DropdownMenuItem(value: semester, child: Text(semester)),
-            ],
-            onChanged: _busy == null
-                ? (value) => setState(() => _semester = value)
-                : null,
-            validator: (value) =>
-                value == null ? 'Select your semester.' : null,
-          ),
+          if (_demo == null)
+            TextFormField(
+              key: const Key('student-signup-semester'),
+              controller: _liveSemester,
+              enabled: _busy == null,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(hintText: 'Enter semester'),
+              validator: (value) =>
+                  validateStudentSignupField(value, 'Semester is required.'),
+            )
+          else
+            DropdownButtonFormField<String>(
+              key: const Key('student-signup-semester'),
+              initialValue: _semester,
+              isExpanded: true,
+              hint: const Text('Select semester'),
+              items: [
+                for (final semester in StudentSignupMock.semesters)
+                  DropdownMenuItem(value: semester, child: Text(semester)),
+              ],
+              onChanged: _busy == null
+                  ? (value) => setState(() => _semester = value)
+                  : null,
+              validator: (value) =>
+                  value == null ? 'Select your semester.' : null,
+            ),
           const SizedBox(height: 16),
           const StudentFieldLabel('Password'),
           _passwordField(confirmation: false),
@@ -510,6 +602,8 @@ class _StudentSignupScreenState extends State<StudentSignupScreen> {
       ),
     ),
     if (_error case final error?) _errorText(colors, error),
+    if (_completionUncertain)
+      TextButton(onPressed: _finish, child: const Text('Go to Login')),
   ];
 
   Widget _passwordField({required bool confirmation}) {
@@ -528,7 +622,9 @@ class _StudentSignupScreenState extends State<StudentSignupScreen> {
           : TextInputAction.next,
       autofillHints: const [AutofillHints.newPassword],
       decoration: InputDecoration(
-        helperText: confirmation ? null : 'At least 8 characters.',
+        helperText: confirmation
+            ? null
+            : 'At least $_minimumPasswordLength characters.',
         suffixIcon: IconButton(
           tooltip: visible ? 'Hide password' : 'Show password',
           icon: AnimatedSwitcher(
@@ -555,7 +651,10 @@ class _StudentSignupScreenState extends State<StudentSignupScreen> {
       validator: confirmation
           ? (value) =>
                 value != _password.text ? 'Passwords do not match.' : null
-          : StudentSignupMock.validatePassword,
+          : (value) => validateStudentSignupPassword(
+              value,
+              minimum: _minimumPasswordLength,
+            ),
       onFieldSubmitted: confirmation ? (_) => _complete() : null,
     );
   }
@@ -581,9 +680,10 @@ class _StudentSignupScreenState extends State<StudentSignupScreen> {
       style: TextStyle(color: colors.primary),
     ),
     const SizedBox(height: 20),
-    const StudentDemoNote(
-      'Prototype demonstration only. No real account was created.',
-    ),
+    if (_demo != null)
+      const StudentDemoNote(
+        'Prototype demonstration only. No real account was created.',
+      ),
     const SizedBox(height: 20),
     StudentButton('Go to Login', onPressed: _finish),
   ];

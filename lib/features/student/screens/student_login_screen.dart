@@ -5,6 +5,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/routes.dart';
 import '../../../core/theme/app_theme.dart';
 import '../data/student_demo_auth.dart';
+import '../data/student_signup_repository.dart';
 import '../widgets/student_design.dart';
 import 'student_signup_screen.dart';
 
@@ -103,12 +104,13 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
     );
   }
 
-  Future<void> _openSignup(StudentDemoAuth demo) async {
+  Future<void> _openSignup(StudentDemoAuth? demo) async {
     FocusScope.of(context).unfocus();
+    final signup =
+        demo?.createSignup() ??
+        StudentSignupRepository(context.read<AppState>().apiClient);
     final email = await Navigator.of(context).push<String>(
-      studentSlideRoute(
-        (_) => StudentSignupScreen(signup: demo.createSignup()),
-      ),
+      studentSlideRoute((_) => StudentSignupScreen(signup: signup)),
     );
     if (!mounted || email == null) return;
     _identifierCtrl.text = email;
@@ -119,13 +121,10 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
   @override
   Widget build(BuildContext context) {
     final demo = context.read<AppState>().studentDemo;
-    if (demo != null) {
-      return Theme(
-        data: studentPreviewTheme(Theme.of(context)),
-        child: Builder(builder: (context) => _buildLogin(context, demo)),
-      );
-    }
-    return _buildLogin(context, null);
+    return Theme(
+      data: studentPreviewTheme(Theme.of(context)),
+      child: Builder(builder: (context) => _buildLogin(context, demo)),
+    );
   }
 
   Widget _buildLogin(BuildContext context, StudentDemoAuth? demo) {
@@ -308,7 +307,7 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
                             ),
                     ),
                   ),
-                if (demo != null) ...[
+                ...[
                   const SizedBox(height: 20),
                   const Center(child: Text('New student?')),
                   const SizedBox(height: 8),

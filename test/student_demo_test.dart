@@ -3,6 +3,7 @@ import 'package:e_clearance_mobile/core/network/api_exception.dart';
 import 'package:e_clearance_mobile/core/routes.dart';
 import 'package:e_clearance_mobile/features/student/data/student_demo_auth.dart';
 import 'package:e_clearance_mobile/features/student/data/student_demo_repository.dart';
+import 'package:e_clearance_mobile/features/student/data/student_signup.dart';
 import 'package:e_clearance_mobile/features/student/data/student_signup_mock.dart';
 import 'package:e_clearance_mobile/features/student/state/student_state.dart';
 import 'package:flutter/material.dart';
@@ -55,10 +56,11 @@ void main() {
         ),
       );
       await signup.start(email: email);
-      final proof = await signup.verify(
+      final verification = await signup.verify(
         email: email,
         otp: StudentSignupMock.code,
       );
+      final proof = verification.proof;
       const password = 'demo-password';
       const registration = 'RIU-2022-CS-0187';
       final profile = StudentSignupProfile(

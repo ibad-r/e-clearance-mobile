@@ -8,8 +8,13 @@ import '../widgets/student_recheck.dart';
 import '../widgets/student_widgets.dart';
 
 class StudentDepartmentScreen extends StatefulWidget {
-  const StudentDepartmentScreen({super.key, required this.department});
+  const StudentDepartmentScreen({
+    super.key,
+    required this.requestId,
+    required this.department,
+  });
 
+  final String requestId;
   final DepartmentStatusItem department;
 
   @override
@@ -21,14 +26,42 @@ class _StudentDepartmentScreenState extends State<StudentDepartmentScreen> {
   bool _fileSelected = false;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !context.read<StudentState>().isDemo) _refresh();
+    });
+  }
+
+  Future<void> _refresh() {
+    final state = context.read<StudentState>();
+    return state.isDemo
+        ? state.refreshDashboard(quiet: true)
+        : state.loadDetail(widget.requestId);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final state = context.watch<StudentState>();
     final initial = widget.department;
-    final items = state.displayRequest?.departments;
-    final department =
-        findDepartment(items, initial.name, code: initial.code) ?? initial;
-    final hasIssue =
-        department.code == StudentDemoRepository.feeDepartment &&
+    final liveDetail = state.detailRequestId == widget.requestId
+        ? state.detail
+        : null;
+    final items = state.isDemo
+        ? state.displayRequest?.departments
+        : liveDetail?.departments;
+    final savedDepartment = findDepartment(
+      items,
+      initial.name,
+      code: initial.code,
+    );
+    final department = savedDepartment ?? initial;
+    final hasDemoIssue =
+        state.canSubmitEvidence &&
+        department.code == StudentDemoRepository.feeDepartment;
+    final showRecheck =
+        state.canRecheck &&
+        state.currentRequest?.requestId == widget.requestId &&
         department.status == DepartmentStatus.actionRequired;
 
     return Scaffold(
@@ -41,35 +74,73 @@ class _StudentDepartmentScreenState extends State<StudentDepartmentScreen> {
       ),
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: () => state.refreshDashboard(quiet: true),
+          onRefresh: _refresh,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
             children: [
-              CardBox(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SectionTitle('Current status'),
-                    StatusBadge(status: department.status, prototype: true),
-                    if (department.updateText case final updated?) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        'Last ${updated[0].toLowerCase()}${updated.substring(1)}',
+              if (!state.isDemo && savedDepartment == null)
+                CardBox(
+                  child:
+                      state.detailLoad == LoadState.loading ||
+                          state.detailRequestId != widget.requestId
+                      ? const Center(child: CircularProgressIndicator())
+                      : ErrorRetry(
+                          message:
+                              state.detailError ??
+                              'This department was not returned with the request.',
+                          onRetry: _refresh,
+                        ),
+                )
+              else
+                CardBox(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SectionTitle('Current status'),
+                      StatusBadge(
+                        status: department.status,
+                        prototype: state.isDemo,
                       ),
+                      if (department.updateText case final updated?) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'Last ${updated[0].toLowerCase()}${updated.substring(1)}',
+                        ),
+                      ],
+                      if (!hasDemoIssue && department.reason != null) ...[
+                        const SizedBox(height: 8),
+                        Text(department.reason!),
+                      ],
+                      if (department.status == DepartmentStatus.waiting &&
+                          department.reason == null)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: Text(
+                            'Waiting for the previous department. This area has not been checked yet.',
+                          ),
+                        ),
                     ],
-                    if (!hasIssue && department.reason != null) ...[
-                      const SizedBox(height: 8),
-                      Text(department.reason!),
-                    ],
-                  ],
+                  ),
                 ),
-              ),
-              if (hasIssue) ...[
+              if (!state.isDemo &&
+                  savedDepartment != null &&
+                  state.detailError != null) ...[
+                const SizedBox(height: 16),
+                CardBox(
+                  child: ErrorRetry(
+                    message: state.detailError!,
+                    onRetry: _refresh,
+                  ),
+                ),
+              ],
+              if (hasDemoIssue) ...[
                 const SizedBox(height: 16),
                 const _FeeIssue(),
                 const SizedBox(height: 16),
                 _evidence(context, state),
+              ],
+              if (showRecheck && (state.isDemo || savedDepartment != null)) ...[
                 const SizedBox(height: 16),
                 const StudentRecheckCard(hideAcceptedControls: true),
               ],

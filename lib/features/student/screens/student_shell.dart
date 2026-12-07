@@ -74,16 +74,17 @@ class _StudentShellState extends State<StudentShell>
         _slideDirection = i > _index ? 1 : -1;
         _index = i;
       });
-      if (_state.isDemo) _tabAnimation.forward(from: 0);
+      _tabAnimation.forward(from: 0);
     }
-    if (i == 0 || i == 2) {
+    if (i == 0) {
       unawaited(_state.refreshDashboard(quiet: true));
+    } else if (i == 2) {
+      unawaited(_state.refreshStatus());
     }
   }
 
   ThemeData _studentTheme(BuildContext context) {
     final base = Theme.of(context);
-    if (!_state.isDemo) return base;
     final brightness = switch (_themeMode) {
       ThemeMode.light => Brightness.light,
       ThemeMode.dark => Brightness.dark,
@@ -101,12 +102,7 @@ class _StudentShellState extends State<StudentShell>
         child: screen,
       ),
     );
-    Navigator.push(
-      context,
-      _state.isDemo
-          ? studentSlideRoute(page)
-          : MaterialPageRoute(builder: page),
-    );
+    Navigator.push(context, studentSlideRoute(page));
   }
 
   void _openReview() {
@@ -116,8 +112,10 @@ class _StudentShellState extends State<StudentShell>
   void _openDetails([String? requestId]) =>
       _push(StudentDetailsScreen(requestId: requestId));
 
-  void _openDepartment(DepartmentStatusItem department) =>
-      _push(StudentDepartmentScreen(department: department));
+  void _openDepartment(String requestId, DepartmentStatusItem department) =>
+      _push(
+        StudentDepartmentScreen(requestId: requestId, department: department),
+      );
 
   void _openHistory() =>
       _push(StudentHistoryScreen(onViewRequest: _openDetails));
@@ -139,9 +137,7 @@ class _StudentShellState extends State<StudentShell>
         ),
         StudentProfileScreen(
           themeMode: _themeMode,
-          onThemeModeChanged: _state.isDemo
-              ? (mode) => setState(() => _themeMode = mode)
-              : null,
+          onThemeModeChanged: (mode) => setState(() => _themeMode = mode),
         ),
       ],
     );
@@ -150,23 +146,21 @@ class _StudentShellState extends State<StudentShell>
       child: Theme(
         data: _studentTheme(context),
         child: Scaffold(
-          body: _state.isDemo
-              ? ClipRect(
-                  child: SlideTransition(
-                    position: _tabAnimation
-                        .drive(CurveTween(curve: Curves.easeOutCubic))
-                        .drive(
-                          Tween(
-                            begin: Offset(_slideDirection * .1, 0),
-                            end: Offset.zero,
-                          ),
-                        ),
-                    child: tabs,
+          body: ClipRect(
+            child: SlideTransition(
+              position: _tabAnimation
+                  .drive(CurveTween(curve: Curves.easeOutCubic))
+                  .drive(
+                    Tween(
+                      begin: Offset(_slideDirection * .1, 0),
+                      end: Offset.zero,
+                    ),
                   ),
-                )
-              : tabs,
+              child: tabs,
+            ),
+          ),
           bottomNavigationBar: NavigationBar(
-            height: _state.isDemo ? 64 : null,
+            height: 64,
             selectedIndex: _index,
             onDestinationSelected: _goTo,
             destinations: const [

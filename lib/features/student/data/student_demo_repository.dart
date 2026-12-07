@@ -302,10 +302,11 @@ class StudentDemoRepository implements StudentDataSource {
         await _replace(requests, request.copyWith(evidence: status));
       });
 
+  @override
   Future<StudentRequestDto> recheck(
-    String requestId,
-    StudentRecheckMode mode,
-  ) => _write((requests) async {
+    String requestId, {
+    StudentRecheckMode mode = StudentRecheckMode.auto,
+  }) => _write((requests) async {
     final request = _byId(requests, requestId);
     if (!request.isActive) {
       throw const ApiException(

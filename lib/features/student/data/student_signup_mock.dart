@@ -1,37 +1,11 @@
 import 'dart:math';
 
 import '../../../core/network/api_exception.dart';
-
-class StudentSignupProfile {
-  const StudentSignupProfile({
-    required this.signupProof,
-    required this.password,
-    required this.confirmPassword,
-    required this.registrationNumber,
-    required this.fatherName,
-    required this.semester,
-  });
-
-  final String signupProof;
-  final String password;
-  final String confirmPassword;
-  final String registrationNumber;
-  final String fatherName;
-  final String semester;
-
-  Map<String, String> toJson() => {
-    'signupProof': signupProof,
-    'password': password,
-    'confirmPassword': confirmPassword,
-    'registrationNumber': registrationNumber,
-    'fatherName': fatherName,
-    'semester': semester,
-  };
-}
+import 'student_signup.dart';
 
 /// One local signup attempt, with the same three operations and payloads as
 /// the Student signup contract. It never delivers email.
-class StudentSignupMock {
+class StudentSignupMock implements StudentSignup {
   StudentSignupMock({
     required Future<void> Function(String email, StudentSignupProfile profile)
     register,
@@ -60,10 +34,8 @@ class StudentSignupMock {
   DateTime? _proofExpires;
   bool _completing = false;
 
-  static String normalizeEmail(String value) => value.trim().toLowerCase();
-
   static String? validateEmail(String? value) {
-    final email = normalizeEmail(value ?? '');
+    final email = normalizeStudentEmail(value ?? '');
     if (email.isEmpty) return 'Enter your university email.';
     if (!_universityEmail.hasMatch(email)) {
       return 'Use your student university email, e.g. student@students.demo.riphah.edu.';
@@ -71,22 +43,19 @@ class StudentSignupMock {
     return null;
   }
 
-  static String? validatePassword(String? value) {
-    if (value == null || value.length < 8) {
-      return 'Password must contain at least 8 characters.';
-    }
-    if (value.length > 128) return 'Password must be 128 characters or fewer.';
-    return null;
-  }
-
+  @override
   Duration get resendRemaining {
     final remaining = _resendAt?.difference(_now()) ?? Duration.zero;
     return remaining.isNegative ? Duration.zero : remaining;
   }
 
-  Future<void> start({required String email}) async {
+  @override
+  bool get codeExpired => _expires != null && !_now().isBefore(_expires!);
+
+  @override
+  Future<String?> start({required String email}) async {
     await Future<void>.delayed(latency);
-    final normalized = normalizeEmail(email);
+    final normalized = normalizeStudentEmail(email);
     final error = validateEmail(normalized);
     if (error != null) throw ApiException(message: error, statusCode: 400);
     if (_email == normalized && resendRemaining > Duration.zero) {
@@ -100,11 +69,16 @@ class StudentSignupMock {
     _expires = now.add(_codeLifetime);
     _resendAt = now.add(cooldown);
     _proof = null;
+    return null;
   }
 
-  Future<String> verify({required String email, required String otp}) async {
+  @override
+  Future<StudentSignupVerification> verify({
+    required String email,
+    required String otp,
+  }) async {
     await Future<void>.delayed(latency);
-    if (_email != normalizeEmail(email) ||
+    if (_email != normalizeStudentEmail(email) ||
         _expires == null ||
         !_now().isBefore(_expires!)) {
       throw const ApiException(
@@ -124,10 +98,11 @@ class StudentSignupMock {
     _expires = null;
     _proofExpires = _now().add(_proofLifetime);
     final random = Random.secure();
-    return _proof = List.generate(
+    final proof = _proof = List.generate(
       24,
       (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
     ).join();
+    return StudentSignupVerification(proof, _proofExpires!);
   }
 
   void expireCode() {
@@ -135,13 +110,16 @@ class StudentSignupMock {
     _resendAt = _expires;
   }
 
+  @override
   void changeEmail() {
     _email = null;
     _expires = null;
     _resendAt = null;
     _proof = null;
+    _proofExpires = null;
   }
 
+  @override
   Future<void> complete(StudentSignupProfile profile) async {
     if (_completing) {
       throw const ApiException(
@@ -162,7 +140,7 @@ class StudentSignupMock {
           code: 'SIGNUP_PROOF_EXPIRED',
         );
       }
-      if (validatePassword(profile.password) != null ||
+      if (validateStudentSignupPassword(profile.password, minimum: 8) != null ||
           profile.password != profile.confirmPassword ||
           profile.registrationNumber.trim().isEmpty ||
           profile.fatherName.trim().isEmpty ||
