@@ -4,8 +4,10 @@ import 'package:provider/provider.dart';
 import '../../../core/app_state.dart';
 import '../data/student_repository.dart';
 import '../state/student_state.dart';
+import '../widgets/student_design.dart';
 import 'student_dashboard_screen.dart';
 import 'student_details_screen.dart';
+import 'student_department_screen.dart';
 import 'student_history_screen.dart';
 import 'student_profile_screen.dart';
 import 'student_request_screen.dart';
@@ -21,9 +23,12 @@ class StudentShell extends StatefulWidget {
 }
 
 class _StudentShellState extends State<StudentShell>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   late final StudentState _state;
+  late final AnimationController _tabAnimation;
+  double _slideDirection = 1;
   int _index = 0;
+  ThemeMode _themeMode = ThemeMode.light;
 
   @override
   void initState() {
@@ -32,8 +37,14 @@ class _StudentShellState extends State<StudentShell>
     // Reuses the shared ApiClient (and its token) from AppState.
     final app = context.read<AppState>();
     _state = StudentState(
-      repository: StudentRepository(app.apiClient),
+      repository:
+          app.studentDemo?.repository ?? StudentRepository(app.apiClient),
       email: app.studentUser?.email,
+    );
+    _tabAnimation = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 200),
+      value: 1,
     );
     unawaited(_state.loadProfile());
     unawaited(_state.refreshDashboard());
@@ -42,6 +53,7 @@ class _StudentShellState extends State<StudentShell>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _tabAnimation.dispose();
     _state.dispose();
     super.dispose();
   }
@@ -57,68 +69,119 @@ class _StudentShellState extends State<StudentShell>
 
   /// Switches tab. Opening the Dashboard or Status tab reloads saved results.
   void _goTo(int i) {
-    setState(() => _index = i);
-    if (i == 0 || i == 2) {
+    if (i != _index) {
+      setState(() {
+        _slideDirection = i > _index ? 1 : -1;
+        _index = i;
+      });
+      _tabAnimation.forward(from: 0);
+    }
+    if (i == 0) {
       unawaited(_state.refreshDashboard(quiet: true));
+    } else if (i == 2) {
+      unawaited(_state.refreshStatus());
     }
   }
 
+  ThemeData _studentTheme(BuildContext context) {
+    final base = Theme.of(context);
+    final brightness = switch (_themeMode) {
+      ThemeMode.light => Brightness.light,
+      ThemeMode.dark => Brightness.dark,
+      ThemeMode.system => MediaQuery.platformBrightnessOf(context),
+    };
+    return studentPreviewTheme(base, brightness: brightness);
+  }
+
   void _push(Widget screen) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ChangeNotifierProvider<StudentState>.value(
-          value: _state,
-          child: screen,
-        ),
+    final theme = _studentTheme(context);
+    Widget page(BuildContext context) => Theme(
+      data: theme,
+      child: ChangeNotifierProvider<StudentState>.value(
+        value: _state,
+        child: screen,
       ),
     );
+    Navigator.push(context, studentSlideRoute(page));
   }
 
   void _openReview() {
     _push(StudentReviewScreen(onGoToTab: _goTo));
   }
 
-  void _openDetails() => _push(const StudentDetailsScreen());
+  void _openDetails([String? requestId]) =>
+      _push(StudentDetailsScreen(requestId: requestId));
 
-  void _openHistory() => _push(const StudentHistoryScreen());
+  void _openDepartment(String requestId, DepartmentStatusItem department) =>
+      _push(
+        StudentDepartmentScreen(requestId: requestId, department: department),
+      );
+
+  void _openHistory() =>
+      _push(StudentHistoryScreen(onViewRequest: _openDetails));
 
   @override
   Widget build(BuildContext context) {
+    final tabs = IndexedStack(
+      index: _index,
+      children: [
+        StudentDashboardScreen(
+          onNewRequest: () => _goTo(1),
+          onViewStatus: () => _goTo(2),
+          onViewHistory: _openHistory,
+        ),
+        StudentRequestScreen(onReview: _openReview),
+        StudentStatusScreen(
+          onViewDetails: _openDetails,
+          onViewDepartment: _openDepartment,
+        ),
+        StudentProfileScreen(
+          themeMode: _themeMode,
+          onThemeModeChanged: (mode) => setState(() => _themeMode = mode),
+        ),
+      ],
+    );
     return ChangeNotifierProvider<StudentState>.value(
       value: _state,
-      child: Scaffold(
-        body: IndexedStack(
-          index: _index,
-          children: [
-            StudentDashboardScreen(
-              onNewRequest: () => _goTo(1),
-              onViewStatus: () => _goTo(2),
-              onViewHistory: _openHistory,
+      child: Theme(
+        data: _studentTheme(context),
+        child: Scaffold(
+          body: ClipRect(
+            child: SlideTransition(
+              position: _tabAnimation
+                  .drive(CurveTween(curve: Curves.easeOutCubic))
+                  .drive(
+                    Tween(
+                      begin: Offset(_slideDirection * .1, 0),
+                      end: Offset.zero,
+                    ),
+                  ),
+              child: tabs,
             ),
-            StudentRequestScreen(onReview: _openReview),
-            StudentStatusScreen(onViewDetails: _openDetails),
-            const StudentProfileScreen(),
-          ],
-        ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _index,
-          onDestinationSelected: _goTo,
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              label: 'Dashboard',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.note_add_outlined),
-              label: 'Request',
-            ),
-            NavigationDestination(icon: Icon(Icons.checklist), label: 'Status'),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              label: 'Profile',
-            ),
-          ],
+          ),
+          bottomNavigationBar: NavigationBar(
+            height: 64,
+            selectedIndex: _index,
+            onDestinationSelected: _goTo,
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.home_outlined),
+                label: 'Dashboard',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.note_add_outlined),
+                label: 'Request',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.checklist),
+                label: 'Status',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.person_outline),
+                label: 'Profile',
+              ),
+            ],
+          ),
         ),
       ),
     );

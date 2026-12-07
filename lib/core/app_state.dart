@@ -3,6 +3,7 @@ import '../models/employee.dart';
 import '../models/clearance_request.dart';
 import '../data/clearance_repository.dart';
 import '../data/profile_repository.dart';
+import '../features/student/data/student_demo_auth.dart';
 import 'auth/auth_repository.dart';
 import 'auth/auth_user.dart';
 import 'network/api_client.dart';
@@ -14,10 +15,14 @@ class AppState extends ChangeNotifier {
     AuthRepository? auth,
     ProfileRepository? profile,
     ClearanceRepository? clearance,
+    StudentDemoAuth? studentDemo,
   }) : _api = apiClient ?? ApiClient() {
     _auth = auth ?? AuthRepository(apiClient: _api);
     _profile = profile ?? ProfileRepository(apiClient: _api);
     _clearance = clearance ?? ApiClearanceRepository(apiClient: _api);
+    this.studentDemo =
+        studentDemo ??
+        (const bool.fromEnvironment('STUDENT_DEMO') ? StudentDemoAuth() : null);
     _api.onUnauthorized = _handleSessionExpired;
   }
 
@@ -25,6 +30,7 @@ class AppState extends ChangeNotifier {
   late final AuthRepository _auth;
   late final ProfileRepository _profile;
   late final ClearanceRepository _clearance;
+  late final StudentDemoAuth? studentDemo;
 
   /// Shared HTTP client. The Student module reuses it, so there is only one
   /// client and one token store in the app.
@@ -60,6 +66,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> login(String email, String password) async {
     _clearLocalData();
+    if (studentDemo case final demo?) await demo.logout();
     final user = await _auth.login(email: email, password: password);
     try {
       final profile = await _profile.getProfile();
@@ -79,10 +86,10 @@ class AppState extends ChangeNotifier {
   /// and saves nothing.
   Future<void> studentLogin(String identifier, String password) async {
     _clearLocalData();
-    final user = await _auth.studentLogin(
-      identifier: identifier,
-      password: password,
-    );
+    final demo = studentDemo;
+    final user = demo == null
+        ? await _auth.studentLogin(identifier: identifier, password: password)
+        : await demo.login(identifier, password);
     studentUser = user;
     sessionExpired = false;
     notifyListeners();
@@ -90,6 +97,13 @@ class AppState extends ChangeNotifier {
 
   /// Call when the app starts. Returns true if a saved session is still valid.
   Future<bool> restoreSession() async {
+    final localUser = await studentDemo?.restoreSession();
+    if (localUser != null) {
+      studentUser = localUser;
+      sessionExpired = false;
+      notifyListeners();
+      return true;
+    }
     final user = await _auth.restoreSession();
     if (user == null) return false;
     // A saved Student session must not be treated as an Employee session.
@@ -152,6 +166,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    if (studentDemo case final demo?) await demo.logout();
     await _auth.logout();
     _clearLocalData();
     notifyListeners();

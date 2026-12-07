@@ -4,6 +4,10 @@ import '../../../core/app_state.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/routes.dart';
 import '../../../core/theme/app_theme.dart';
+import '../data/student_demo_auth.dart';
+import '../data/student_signup_repository.dart';
+import '../widgets/student_design.dart';
+import 'student_signup_screen.dart';
 
 class StudentLoginScreen extends StatefulWidget {
   const StudentLoginScreen({super.key});
@@ -20,6 +24,15 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
   bool _obscure = true;
   bool _loading = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (context.read<AppState>().studentDemo != null) {
+      _identifierCtrl.text = StudentDemoAuth.sampleEmail;
+      _passwordCtrl.text = StudentDemoAuth.samplePassword;
+    }
+  }
 
   @override
   void dispose() {
@@ -91,15 +104,37 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
     );
   }
 
+  Future<void> _openSignup(StudentDemoAuth? demo) async {
+    FocusScope.of(context).unfocus();
+    final signup =
+        demo?.createSignup() ??
+        StudentSignupRepository(context.read<AppState>().apiClient);
+    final email = await Navigator.of(context).push<String>(
+      studentSlideRoute((_) => StudentSignupScreen(signup: signup)),
+    );
+    if (!mounted || email == null) return;
+    _identifierCtrl.text = email;
+    _passwordCtrl.clear();
+    setState(() => _error = null);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final demo = context.read<AppState>().studentDemo;
+    return Theme(
+      data: studentPreviewTheme(Theme.of(context)),
+      child: Builder(builder: (context) => _buildLogin(context, demo)),
+    );
+  }
+
+  Widget _buildLogin(BuildContext context, StudentDemoAuth? demo) {
     final cs = Theme.of(context).colorScheme;
 
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(20, 32, 20, 24),
+          padding: EdgeInsets.fromLTRB(20, demo == null ? 32 : 60, 20, 24),
           child: Form(
             key: _formKey,
             autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -107,16 +142,16 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  width: 52,
-                  height: 52,
+                  width: demo == null ? 52 : 64,
+                  height: demo == null ? 52 : 64,
                   decoration: BoxDecoration(
                     color: AppTheme.primary,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(demo == null ? 14 : 18),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.verified_user_outlined,
                     color: Colors.white,
-                    size: 28,
+                    size: demo == null ? 28 : 34,
                   ),
                 ),
                 const SizedBox(height: 28),
@@ -133,23 +168,27 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
                 Text(
                   'Student Login',
                   style: TextStyle(
-                    fontSize: 28,
+                    fontSize: demo == null ? 28 : 30,
                     fontWeight: FontWeight.w800,
                     color: cs.onSurface,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Riphah International University. Sign in with your '
-                  'email or SAP ID and password to manage your clearance.',
+                  demo == null
+                      ? 'Riphah International University. Sign in with your email or SAP ID and password to manage your clearance.'
+                      : 'Riphah International University. Sign in with your university email or SAP ID to manage your clearance.',
                   style: TextStyle(
-                    fontSize: 13,
-                    height: 1.4,
+                    fontSize: demo == null ? 13 : 15,
+                    height: 1.6,
                     color: cs.onSurfaceVariant,
                   ),
                 ),
-                const SizedBox(height: 24),
-                const _FieldLabel('Email or SAP ID'),
+                SizedBox(height: demo == null ? 24 : 30),
+                if (demo == null)
+                  const _FieldLabel('Email or SAP ID')
+                else
+                  const StudentFieldLabel('University Email or SAP ID'),
                 TextFormField(
                   controller: _identifierCtrl,
                   keyboardType: TextInputType.text,
@@ -158,12 +197,15 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
                   enabled: !_loading,
                   validator: _validateIdentifier,
                   decoration: const InputDecoration(
-                    hintText: 'Enter your email or SAP ID',
+                    hintText: 'name@students.university.edu or SAP ID',
                     prefixIcon: Icon(Icons.mail_outline, size: 20),
                   ),
                 ),
                 const SizedBox(height: 16),
-                const _FieldLabel('Password'),
+                if (demo == null)
+                  const _FieldLabel('Password')
+                else
+                  const StudentFieldLabel('Password'),
                 TextFormField(
                   controller: _passwordCtrl,
                   obscureText: _obscure,
@@ -227,37 +269,55 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
                     ),
                   ),
                 ],
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: ElevatedButton(
-                    onPressed: _loading ? null : _submit,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primary,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                if (demo != null)
+                  StudentButton(
+                    _loading ? 'Logging in…' : 'Log in',
+                    loading: _loading,
+                    onPressed: _submit,
+                  )
+                else
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: ElevatedButton(
+                      onPressed: _loading ? null : _submit,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.primary,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
+                      child: _loading
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text(
+                              'Log in',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                     ),
-                    child: _loading
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Text(
-                            'Log in',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
                   ),
-                ),
+                ...[
+                  const SizedBox(height: 20),
+                  const Center(child: Text('New student?')),
+                  const SizedBox(height: 8),
+                  StudentButton(
+                    'Create Account',
+                    outlined: true,
+                    icon: Icons.person_add_alt_outlined,
+                    onPressed: _loading ? null : () => _openSignup(demo),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 Center(
                   child: TextButton(
@@ -271,6 +331,12 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
                     ),
                   ),
                 ),
+                if (demo != null) ...[
+                  const SizedBox(height: 12),
+                  const StudentDemoNote(
+                    'Prototype using demonstration student data. Not connected to real university systems.',
+                  ),
+                ],
               ],
             ),
           ),

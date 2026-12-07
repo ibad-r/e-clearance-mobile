@@ -37,6 +37,7 @@ dependencies:
   provider: ^6.1.5+1
   http: ^1.6.0
   flutter_secure_storage: ^10.3.4
+  crypto: ^3.0.7
 
 dev_dependencies:
   flutter_test:
@@ -59,6 +60,14 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  fonts:
+    - family: Plus Jakarta Sans
+      fonts:
+        - asset: assets/student/fonts/PlusJakartaSans.ttf
+    - family: JetBrains Mono
+      fonts:
+        - asset: assets/student/fonts/JetBrainsMono.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

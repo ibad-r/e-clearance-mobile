@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/theme/app_theme.dart';
+import '../data/student_signup_mock.dart';
 import '../state/student_state.dart';
+import '../widgets/student_design.dart';
 import '../widgets/student_profile_notice.dart';
 
 class StudentRequestScreen extends StatefulWidget {
@@ -38,7 +40,10 @@ class _StudentRequestScreenState extends State<StudentRequestScreen> {
 
   void _review() {
     FocusScope.of(context).unfocus();
-    final fieldsOk = context.read<StudentState>().hasVerifiedProfile;
+    final state = context.read<StudentState>();
+    final fieldsOk =
+        state.hasVerifiedProfile &&
+        (_formKey.currentState?.validate() ?? false);
     final reasonOk = _draft.reason != null;
     setState(() {
       _reasonMissing = !reasonOk;
@@ -165,21 +170,63 @@ class _StudentRequestScreenState extends State<StudentRequestScreen> {
                           _LockedField(value: profile?.name),
                           const SizedBox(height: 14),
                           const _Label('Registration Number'),
-                          _LockedField(value: profile?.registrationNumber),
+                          if (state.isDemo && profile != null)
+                            _DemoField(
+                              initialValue:
+                                  _draft.registrationNumber ??
+                                  profile.registrationNumber,
+                              hint: 'e.g. RIU-2022-CS-0187',
+                              error: 'Registration number is required.',
+                              onChanged: (value) =>
+                                  _draft.registrationNumber = value,
+                            )
+                          else
+                            _LockedField(value: profile?.registrationNumber),
                           const SizedBox(height: 14),
                           const _Label("Father's Name"),
-                          _LockedField(value: profile?.fatherName),
+                          if (state.isDemo && profile != null)
+                            _DemoField(
+                              initialValue:
+                                  _draft.fatherName ?? profile.fatherName,
+                              hint: 'As on your official records',
+                              error: "Father's name is required.",
+                              onChanged: (value) => _draft.fatherName = value,
+                            )
+                          else
+                            _LockedField(value: profile?.fatherName),
                           const SizedBox(height: 22),
                           const _SectionTitle('ACADEMIC DETAILS'),
                           const _Label('Program'),
-                          _LockedField(value: profile?.program),
+                          if (state.isDemo && profile != null)
+                            _DemoSelect(
+                              value: _draft.program ?? profile.program,
+                              options: const [
+                                'BS Computer Science',
+                                'BS Software Engineering',
+                                'BS Artificial Intelligence',
+                                'BS Information Technology',
+                                'MS Computer Science',
+                              ],
+                              onChanged: (value) => _draft.program = value,
+                            )
+                          else
+                            _LockedField(value: profile?.program),
                           const SizedBox(height: 14),
                           const _Label('Semester'),
-                          _LockedField(value: profile?.semester),
+                          if (state.isDemo && profile != null)
+                            _DemoSelect(
+                              value: _draft.semester ?? profile.semester,
+                              options: StudentSignupMock.semesters,
+                              onChanged: (value) => _draft.semester = value,
+                            )
+                          else
+                            _LockedField(value: profile?.semester),
                           Padding(
                             padding: const EdgeInsets.only(top: 6),
                             child: Text(
-                              'Student details come from your verified university profile.',
+                              state.isDemo
+                                  ? 'Your current or final semester.'
+                                  : 'Student details come from your verified university profile.',
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: cs.onSurfaceVariant,
@@ -230,25 +277,33 @@ class _StudentRequestScreenState extends State<StudentRequestScreen> {
                 color: cs.surface,
                 border: Border(top: BorderSide(color: cs.outlineVariant)),
               ),
-              child: SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  onPressed: state.hasVerifiedProfile ? _review : null,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primary,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+              child: state.isDemo
+                  ? StudentButton(
+                      'Review Request',
+                      onPressed: state.hasVerifiedProfile ? _review : null,
+                    )
+                  : SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: ElevatedButton(
+                        onPressed: state.hasVerifiedProfile ? _review : null,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.primary,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: const Text(
+                          'Review Request',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                  child: const Text(
-                    'Review Request',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ),
             ),
         ],
       ),
@@ -263,6 +318,52 @@ class _StudentRequestScreenState extends State<StudentRequestScreen> {
           : Theme.of(context).colorScheme.outlineVariant,
       borderRadius: BorderRadius.circular(2),
     ),
+  );
+}
+
+class _DemoField extends StatelessWidget {
+  const _DemoField({
+    required this.initialValue,
+    required this.hint,
+    required this.error,
+    required this.onChanged,
+  });
+
+  final String initialValue;
+  final String hint;
+  final String error;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+    initialValue: initialValue,
+    textInputAction: TextInputAction.next,
+    decoration: InputDecoration(hintText: hint),
+    onChanged: (value) => onChanged(value.trim()),
+    validator: (value) => (value ?? '').trim().isEmpty ? error : null,
+  );
+}
+
+class _DemoSelect extends StatelessWidget {
+  const _DemoSelect({
+    required this.value,
+    required this.options,
+    required this.onChanged,
+  });
+
+  final String value;
+  final List<String> options;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) => DropdownButtonFormField<String>(
+    initialValue: value,
+    isExpanded: true,
+    items: [
+      for (final option in options)
+        DropdownMenuItem(value: option, child: Text(option)),
+    ],
+    onChanged: onChanged,
   );
 }
 
