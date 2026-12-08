@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../app_state.dart';
 import '../routes.dart';
-import '../theme/app_theme.dart';
+import '../theme/employee_design.dart';
 
 class AppBottomNav extends StatelessWidget {
   final int currentIndex;
@@ -10,68 +11,94 @@ class AppBottomNav extends StatelessWidget {
 
   void _onTap(BuildContext context, int index) {
     if (index == currentIndex) return;
+    final state = context.read<AppState>();
     switch (index) {
       case 0:
         Navigator.pushNamedAndRemoveUntil(
-            context, AppRoutes.dashboard, (route) => false);
+          context,
+          AppRoutes.dashboard,
+          (route) => false,
+        );
       case 1:
-        if (context.read<AppState>().hasActiveRequest) {
-          Navigator.pushNamed(context, AppRoutes.progress);
-        } else {
-          _comingSoon(context, 'You have no active clearance.');
-        }
-      default:
-        _comingSoon(context, 'Not available in this demo.');
+        final active = state.activeRequest;
+        final route = active == null
+            ? AppRoutes.employeeHistory
+            : active.isCompleted
+            ? AppRoutes.completion
+            : AppRoutes.progress;
+        Navigator.pushNamedAndRemoveUntil(context, route, (r) => false);
+      case 2:
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          AppRoutes.employeeNotifications,
+          (route) => false,
+        );
+      case 3:
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          AppRoutes.employeeProfile,
+          (route) => false,
+        );
     }
-  }
-
-  void _comingSoon(BuildContext context, String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
   Widget build(BuildContext context) {
+    final p = EmployeePalette.of(context);
+    final unread = context.watch<AppState>().unreadNotificationCount;
+
     return DecoratedBox(
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: AppTheme.border)),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: p.line)),
       ),
       child: NavigationBarTheme(
         data: NavigationBarThemeData(
-          backgroundColor: Colors.white,
+          backgroundColor: p.surface,
           surfaceTintColor: Colors.transparent,
-          indicatorColor: const Color(0xFFE6EEFC),
+          indicatorColor: p.primarySoft,
           height: 68,
           labelTextStyle: WidgetStateProperty.resolveWith((states) {
             final selected = states.contains(WidgetState.selected);
             return TextStyle(
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: selected ? AppTheme.primary : AppTheme.textMuted,
+              color: selected ? p.primary : p.sub,
             );
           }),
           iconTheme: WidgetStateProperty.resolveWith((states) {
             final selected = states.contains(WidgetState.selected);
-            return IconThemeData(
-              size: 22,
-              color: selected ? AppTheme.primary : AppTheme.textMuted,
-            );
+            return IconThemeData(size: 22, color: selected ? p.primary : p.sub);
           }),
         ),
         child: NavigationBar(
           selectedIndex: currentIndex,
           onDestinationSelected: (i) => _onTap(context, i),
-          destinations: const [
-            NavigationDestination(
-                icon: Icon(Icons.home_outlined), label: 'Home'),
-            NavigationDestination(icon: Icon(Icons.checklist), label: 'Clearance'),
-            NavigationDestination(
-              icon: Badge(
-                  smallSize: 8, child: Icon(Icons.notifications_none)),
-              label: 'Alerts',
+          destinations: [
+            const NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home_rounded),
+              label: 'Home',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.checklist_rounded),
+              label: 'Clearance',
             ),
             NavigationDestination(
-                icon: Icon(Icons.person_outline), label: 'Profile'),
+              icon: unread > 0
+                  ? Badge(
+                      smallSize: 8,
+                      backgroundColor: p.bad,
+                      child: const Icon(Icons.notifications_none_rounded),
+                    )
+                  : const Icon(Icons.notifications_none_rounded),
+              selectedIcon: const Icon(Icons.notifications_rounded),
+              label: 'Alerts',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.person_outline_rounded),
+              selectedIcon: Icon(Icons.person_rounded),
+              label: 'Profile',
+            ),
           ],
         ),
       ),

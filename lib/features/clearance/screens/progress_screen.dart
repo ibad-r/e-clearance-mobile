@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/app_state.dart';
 import '../../../core/date_format.dart';
 import '../../../core/network/api_exception.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../core/routes.dart';
+import '../../../core/theme/employee_design.dart';
 import '../../../core/widgets/app_bottom_nav.dart';
 import '../../../core/widgets/step_status_badge.dart';
 import '../../../models/clearance_request.dart';
 import 'department_issue_screen.dart';
-
-const _red = Color(0xFFC62828);
 
 String _caseStatusLabel(String status) {
   switch (status) {
@@ -65,7 +65,6 @@ class _ProgressScreenState extends State<ProgressScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // Always load the case from the backend when this screen opens.
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
@@ -105,44 +104,49 @@ class _ProgressScreenState extends State<ProgressScreen>
     });
   }
 
-  Color _segmentColor(ClearanceRequest r, DepartmentStep s) {
-    if (s.status == StepStatus.cleared) return const Color(0xFF16803C);
-    if (s.status == StepStatus.notApplicable) return const Color(0xFF64748B);
-    if (identical(s, r.currentStep)) {
-      return s.status == StepStatus.outstanding ? _red : AppTheme.primary;
+  Color _segmentColor(EmployeePalette p, ClearanceRequest r, DepartmentStep s) {
+    if (s.status == StepStatus.cleared) return p.ok;
+    if (s.status == StepStatus.notApplicable) {
+      return p.lock.withValues(alpha: 0.6);
     }
-    return const Color(0xFFE2E8F0);
+    if (identical(s, r.currentStep)) {
+      return s.status == StepStatus.outstanding ? p.bad : p.primary;
+    }
+    return p.line;
   }
 
   @override
   Widget build(BuildContext context) {
+    final p = EmployeePalette.of(context);
     final request = context.watch<AppState>().activeRequest;
 
     return Scaffold(
+      backgroundColor: p.bg,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
+        backgroundColor: p.bg,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
+        scrolledUnderElevation: 0,
         automaticallyImplyLeading: false,
-        title: const Text(
+        title: Text(
           'Clearance Progress',
           style: TextStyle(
-            fontSize: 16,
+            fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: AppTheme.textDark,
+            color: p.ink,
           ),
         ),
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: AppTheme.border),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 1, color: p.line),
         ),
       ),
-      body: _body(request),
+      body: _body(p, request),
       bottomNavigationBar: const AppBottomNav(currentIndex: 1),
     );
   }
 
-  Widget _body(ClearanceRequest? request) {
+  Widget _body(EmployeePalette p, ClearanceRequest? request) {
     if (request == null) {
       if (_loading) {
         return const Center(child: CircularProgressIndicator());
@@ -150,18 +154,52 @@ class _ProgressScreenState extends State<ProgressScreen>
       if (_error != null) {
         return _ErrorView(message: _error!, onRetry: _load);
       }
-      return const Center(child: Text('No active clearance'));
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(24, 56, 24, 24),
+        child: Column(
+          children: [
+            Container(
+              width: 80,
+              height: 80,
+              decoration: BoxDecoration(
+                color: p.lockSoft,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(Icons.checklist_rounded, size: 36, color: p.lock),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              'No active clearance request',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: p.ink,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Start a clearance request to see your 14 clearance areas here.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, color: p.sub),
+            ),
+            const SizedBox(height: 24),
+            EmployeeButton(
+              label: 'Start Clearance',
+              onPressed: () =>
+                  Navigator.pushNamed(context, AppRoutes.newClearance),
+            ),
+          ],
+        ),
+      );
     }
-    return RefreshIndicator(onRefresh: _load, child: _content(request));
+    return RefreshIndicator(onRefresh: _load, child: _content(p, request));
   }
 
-  Widget _content(ClearanceRequest request) {
+  Widget _content(EmployeePalette p, ClearanceRequest request) {
     final steps = request.steps;
     final stageCount = steps.length;
-
     final total = request.stageCount;
     final percent = (request.progress * 100).round();
-    final certificateId = request.availableCertificateId;
 
     final current = request.currentStep;
     final stageNo = current == null ? stageCount : steps.indexOf(current) + 1;
@@ -189,240 +227,324 @@ class _ProgressScreenState extends State<ProgressScreen>
       checkingNow = 'Not started yet';
     }
 
-    String nextStep;
-    if (isOutstanding) {
-      nextStep = 'Open the current stage for resolution details';
-    } else if (request.isCompleted) {
-      nextStep = certificateId == null
-          ? 'Awaiting certificate'
-          : 'View certificate';
-    } else if (current == null) {
-      nextStep = 'Refresh to check for updates';
-    } else {
-      nextStep = 'Waiting for ${current.department}';
-    }
-
     final evaluatedText =
-        '${request.clearedCount} cleared · '
-        '${request.notApplicableCount} not applicable';
+        '${request.clearedCount} cleared · ${request.notApplicableCount} not applicable';
 
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(16),
-      children: [
-        if (_loading) ...[
-          const LinearProgressIndicator(minHeight: 2),
-          const SizedBox(height: 10),
-        ],
-        if (_error != null) ...[
-          _ErrorBanner(message: _error!, onRetry: _load),
-          const SizedBox(height: 10),
-        ],
-        // Summary card
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppTheme.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return EmployeeRiseIn(
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+        children: [
+          if (_loading) ...[
+            const LinearProgressIndicator(minHeight: 2),
+            const SizedBox(height: 10),
+          ],
+          if (_error != null) ...[
+            EmployeeCallout(
+              tone: CalloutTone.bad,
+              child: Row(
                 children: [
-                  Flexible(
-                    child: Text(
-                      request.id,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 11.5,
-                        color: AppTheme.textMuted,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  _CaseStatusChip(
-                    _caseStatusLabel(
-                      request.status == 'COMPLETED' && !request.isCompleted
-                          ? 'IN_PROGRESS'
-                          : request.status,
-                    ),
-                  ),
+                  Expanded(child: Text(_error!)),
+                  TextButton(onPressed: _load, child: const Text('Retry')),
                 ],
               ),
-              const SizedBox(height: 12),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    '$percent%',
-                    style: const TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w800,
-                      color: AppTheme.textDark,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
+            ),
+            const SizedBox(height: 12),
+          ],
+          // Summary card
+          EmployeeCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(
                       child: Text(
-                        '${request.evaluatedCount} of $total evaluated',
-                        textAlign: TextAlign.end,
+                        request.id,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.textMuted,
+                        style: TextStyle(
+                          fontFamily: kMonoFont,
+                          fontSize: 13,
+                          color: p.sub,
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  for (var i = 0; i < stageCount; i++) ...[
-                    if (i > 0) const SizedBox(width: 4),
+                    const SizedBox(width: 8),
+                    StepStatusBadge(
+                      request.overallStatus,
+                      labelOverride: _caseStatusLabel(
+                        request.status == 'COMPLETED' && !request.isCompleted
+                            ? 'IN_PROGRESS'
+                            : request.status,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      '$percent%',
+                      style: TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w800,
+                        height: 1,
+                        color: p.ink,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
                     Expanded(
-                      child: Container(
-                        height: 6,
-                        decoration: BoxDecoration(
-                          color: _segmentColor(request, steps[i]),
-                          borderRadius: BorderRadius.circular(4),
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 3),
+                        child: Text(
+                          'Overall progress · ${request.evaluatedCount} of $total',
+                          textAlign: TextAlign.end,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: p.sub,
+                          ),
                         ),
                       ),
                     ),
                   ],
-                ],
-              ),
-              const SizedBox(height: 14),
-              const Divider(height: 1, color: AppTheme.border),
-              const SizedBox(height: 14),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: _Info('Where am I?', whereAmI)),
-                  Expanded(child: _Info('Evaluated stages', evaluatedText)),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: _Info('Checking now', checkingNow)),
-                  Expanded(
-                    child: _Info(
-                      'Blocking you',
-                      isOutstanding
-                          ? (request.openIssueFor(current!)?.reason ??
-                                current.note ??
-                                'Outstanding issue')
-                          : 'Nothing',
-                      valueColor: isOutstanding ? _red : null,
+                ),
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(99),
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(
+                      begin: 0,
+                      end: request.progress.clamp(0.0, 1.0),
+                    ),
+                    duration: const Duration(milliseconds: 450),
+                    curve: Curves.easeOutCubic,
+                    builder: (_, value, __) => LinearProgressIndicator(
+                      value: value,
+                      minHeight: 10,
+                      backgroundColor: p.line,
+                      color: request.isCompleted ? p.ok : p.primary,
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              _Info('Next step', nextStep),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        if (certificateId != null) ...[
-          OutlinedButton.icon(
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (dialogContext) => AlertDialog(
-                title: const Text('Clearance Certificate'),
-                content: SelectableText(
-                  'Certificate reference: $certificateId',
                 ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialogContext),
-                    child: const Text('Close'),
+                if (stageCount > 0) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      for (var i = 0; i < stageCount; i++) ...[
+                        if (i > 0) const SizedBox(width: 3),
+                        Expanded(
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 300),
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: _segmentColor(p, request, steps[i]),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ],
+                const SizedBox(height: 14),
+                Divider(height: 1, color: p.line),
+                const SizedBox(height: 14),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: _Info('Where am I?', whereAmI)),
+                    const SizedBox(width: 12),
+                    Expanded(child: _Info('Evaluated stages', evaluatedText)),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: _Info('Checking now', checkingNow)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _Info(
+                        'Blocking you',
+                        isOutstanding
+                            ? (request.openIssueFor(current!)?.reason ??
+                                  current.note ??
+                                  'Outstanding issue')
+                            : 'Nothing',
+                        valueColor: isOutstanding ? p.bad : null,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (request.isCompleted) ...[
+            EmployeeCallout(
+              tone: CalloutTone.ok,
+              icon: Icons.check_circle_outline,
+              child: Text(
+                'Clearance completed. All $total areas are cleared or not applicable.',
               ),
             ),
-            icon: const Icon(Icons.verified_outlined),
-            label: const Text('View Certificate Details'),
+            const SizedBox(height: 12),
+            EmployeeButton(
+              label: 'View Completion',
+              onPressed: () =>
+                  Navigator.pushNamed(context, AppRoutes.completion),
+            ),
+          ] else if (isOutstanding) ...[
+            EmployeeCallout(
+              tone: CalloutTone.bad,
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: 'Workflow paused at ${current!.department}. ',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    TextSpan(
+                      text:
+                          '${request.openIssueFor(current)?.reason ?? current.note ?? 'Action required.'} '
+                          'Later areas stay waiting until this is resolved and rechecked.',
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ] else ...[
+            const EmployeeCallout(
+              tone: CalloutTone.info,
+              icon: Icons.checklist_rounded,
+              child: Text(
+                'Areas are checked one at a time in backend order. Cleared and not applicable areas continue automatically.',
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
+          EmployeeInfoRowsCard(
+            rows: [
+              (
+                'Last Working Day',
+                Text(
+                  formatLongDate(request.lastWorkingDay),
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: p.ink,
+                  ),
+                ),
+              ),
+              (
+                'Reason for Leaving',
+                Text(
+                  request.reason,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: p.ink,
+                  ),
+                ),
+              ),
+              if (request.remarks.trim().isNotEmpty)
+                (
+                  'Remarks',
+                  Text(
+                    request.remarks,
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: p.ink,
+                    ),
+                  ),
+                ),
+              if (request.submittedAt != null)
+                (
+                  'Submitted',
+                  Text(
+                    formatDateTime(request.submittedAt!),
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: p.ink,
+                    ),
+                  ),
+                ),
+            ],
           ),
-          const SizedBox(height: 16),
-        ],
-        // Request details from the backend
-        _InfoCard([
-          _DetailRow(
-            'Last Working Day',
-            formatLongDate(request.lastWorkingDay),
-          ),
-          _DetailRow('Reason for Leaving', request.reason),
-          if (request.remarks.trim().isNotEmpty)
-            _DetailRow('Remarks', request.remarks),
-          if (request.submittedAt != null)
-            _DetailRow('Submitted', formatDateTime(request.submittedAt!)),
-        ]),
-        const SizedBox(height: 22),
-        const Text(
-          'Clearance timeline',
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
-            color: AppTheme.textDark,
-          ),
-        ),
-        const SizedBox(height: 12),
-        if (stageCount == 0)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 12),
-            child: Text(
-              'No stages have been created for this request yet.',
-              style: TextStyle(fontSize: 12.5, color: AppTheme.textMuted),
+          const EmployeeSectionTitle('Clearance areas'),
+          if (stageCount == 0)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                'No stages have been created for this request yet.',
+                style: TextStyle(fontSize: 13, color: p.sub),
+              ),
+            ),
+          for (var i = 0; i < stageCount; i++)
+            _TimelineTile(
+              index: i + 1,
+              step: steps[i],
+              isLast: i == stageCount - 1,
+              isCurrentOutstanding:
+                  identical(current, steps[i]) && isOutstanding,
+              onTap: () => _openDepartment(request, steps[i]),
+              waitingFor: i == 0
+                  ? 'Waiting to start'
+                  : 'Waiting for ${steps[i - 1].department}',
+            ),
+          if (request.approvals.isNotEmpty) ...[
+            const EmployeeSectionTitle('Approvals'),
+            EmployeeInfoRowsCard(
+              rows: [
+                for (final a in request.approvals)
+                  (
+                    a.positionTitle,
+                    Text(
+                      _approvalStatusLabel(a.status),
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: p.ink,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 8),
+          Center(
+            child: TextButton(
+              onPressed: () =>
+                  Navigator.pushNamed(context, AppRoutes.employeeHistory),
+              child: Text(
+                'View Clearance History',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: p.primary,
+                ),
+              ),
             ),
           ),
-        for (var i = 0; i < stageCount; i++)
-          _TimelineTile(
-            step: steps[i],
-            isLast: i == stageCount - 1,
-            onViewIssue: identical(current, steps[i]) && isOutstanding
-                ? () => _openIssue(request, steps[i])
-                : null,
-            waitingFor:
-                i == 0 || current == null || identical(current, steps[i])
-                ? 'Waiting to start'
-                : 'Waiting for ${current.department}',
-          ),
-        if (request.approvals.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          const Text(
-            'Approvals',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: AppTheme.textDark,
-            ),
-          ),
-          const SizedBox(height: 12),
-          _InfoCard([
-            for (final a in request.approvals)
-              _DetailRow(a.positionTitle, _approvalStatusLabel(a.status)),
-          ]),
         ],
-      ],
+      ),
     );
   }
 
-  Future<void> _openIssue(ClearanceRequest request, DepartmentStep step) async {
+  Future<void> _openDepartment(
+    ClearanceRequest request,
+    DepartmentStep step,
+  ) async {
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) =>
-            DepartmentIssueScreen(caseId: request.caseId, step: step),
+      employeeSlideRoute(
+        (_) => DepartmentIssueScreen(caseId: request.caseId, step: step),
       ),
     );
     if (mounted) await _load();
@@ -430,165 +552,62 @@ class _ProgressScreenState extends State<ProgressScreen>
 }
 
 class _ErrorView extends StatelessWidget {
-  final String message;
-  final VoidCallback onRetry;
   const _ErrorView({required this.message, required this.onRetry});
 
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(
-            Icons.cloud_off_outlined,
-            size: 36,
-            color: AppTheme.textMuted,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 13, color: AppTheme.textDark),
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
-        ],
-      ),
-    ),
-  );
-}
-
-class _ErrorBanner extends StatelessWidget {
   final String message;
   final VoidCallback onRetry;
-  const _ErrorBanner({required this.message, required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: const Color(0xFFFEF2F2),
-      borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: const Color(0xFFFECACA)),
-    ),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            message,
-            style: const TextStyle(color: _red, fontSize: 12.5),
-          ),
-        ),
-        TextButton(onPressed: onRetry, child: const Text('Retry')),
-      ],
-    ),
-  );
-}
-
-class _CaseStatusChip extends StatelessWidget {
-  final String label;
-  const _CaseStatusChip(this.label);
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-    decoration: BoxDecoration(
-      color: const Color(0xFFE6EEFC),
-      borderRadius: BorderRadius.circular(20),
-    ),
-    child: Text(
-      label,
-      style: const TextStyle(
-        fontSize: 11,
-        fontWeight: FontWeight.w600,
-        color: AppTheme.primary,
-      ),
-    ),
-  );
-}
-
-class _InfoCard extends StatelessWidget {
-  final List<Widget> rows;
-  const _InfoCard(this.rows);
-
-  @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: AppTheme.border),
-    ),
-    child: Column(
-      children: [
-        for (var i = 0; i < rows.length; i++) ...[
-          if (i > 0)
-            const Divider(height: 1, thickness: 1, color: Color(0xFFF1F4F8)),
-          rows[i],
-        ],
-      ],
-    ),
-  );
-}
-
-class _DetailRow extends StatelessWidget {
-  final String label;
-  final String value;
-  const _DetailRow(this.label, this.value);
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Flexible(
-          child: Text(
-            label,
-            style: const TextStyle(fontSize: 12.5, color: AppTheme.textMuted),
-          ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Text(
-            value,
-            textAlign: TextAlign.right,
-            style: const TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textDark,
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-class _Info extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color? valueColor;
-  const _Info(this.label, this.value, {this.valueColor});
 
   @override
   Widget build(BuildContext context) {
+    final p = EmployeePalette.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.cloud_off_outlined, size: 40, color: p.sub),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, color: p.ink),
+            ),
+            const SizedBox(height: 16),
+            EmployeeButton(
+              label: 'Retry',
+              fullWidth: false,
+              height: 44,
+              onPressed: onRetry,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Info extends StatelessWidget {
+  const _Info(this.label, this.value, {this.valueColor});
+
+  final String label;
+  final String value;
+  final Color? valueColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = EmployeePalette.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
-        ),
+        Text(label, style: TextStyle(fontSize: 12, color: p.sub)),
         const SizedBox(height: 3),
         Text(
           value,
           style: TextStyle(
-            fontSize: 12.5,
+            fontSize: 13,
             fontWeight: FontWeight.w700,
-            color: valueColor ?? AppTheme.textDark,
+            color: valueColor ?? p.ink,
           ),
         ),
       ],
@@ -597,58 +616,84 @@ class _Info extends StatelessWidget {
 }
 
 class _TimelineTile extends StatelessWidget {
-  final DepartmentStep step;
-  final bool isLast;
-  final String waitingFor;
-  final VoidCallback? onViewIssue;
   const _TimelineTile({
+    required this.index,
     required this.step,
     required this.isLast,
     required this.waitingFor,
-    this.onViewIssue,
+    required this.isCurrentOutstanding,
+    required this.onTap,
   });
 
-  (Color, Color, IconData) get _dot => switch (step.status) {
-    StepStatus.cleared => (
-      const Color(0xFFE5F5EA),
-      const Color(0xFF16803C),
-      Icons.check,
-    ),
-    StepStatus.notApplicable => (
-      const Color(0xFFE9EDF3),
-      const Color(0xFF64748B),
-      Icons.remove_circle_outline,
-    ),
-    StepStatus.processing => (
-      const Color(0xFFE6EEFC),
-      AppTheme.primary,
-      Icons.autorenew,
-    ),
-    StepStatus.outstanding => (_red, Colors.white, Icons.priority_high),
-    StepStatus.locked => (
-      const Color(0xFFE9EDF3),
-      const Color(0xFF64748B),
-      Icons.lock_outline,
-    ),
-  };
+  final int index;
+  final DepartmentStep step;
+  final bool isLast;
+  final String waitingFor;
+  final bool isCurrentOutstanding;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final (dotBg, dotFg, dotIcon) = _dot;
+    final p = EmployeePalette.of(context);
     final locked = step.status == StepStatus.locked;
     final outstanding = step.status == StepStatus.outstanding;
+    final cleared = step.status == StepStatus.cleared;
+    final processing = step.status == StepStatus.processing;
+
+    final (dotBg, dotFg) = switch (step.status) {
+      StepStatus.cleared => (p.ok, Colors.white),
+      StepStatus.notApplicable => (p.lockSoft, p.lock),
+      StepStatus.processing => (p.primary, p.primaryInk),
+      StepStatus.outstanding => (p.bad, Colors.white),
+      StepStatus.locked => (p.lockSoft, p.lock),
+    };
 
     String subtitle;
     if (outstanding) {
       subtitle = step.note ?? 'Action required';
     } else if (locked) {
       subtitle = waitingFor;
-    } else if (step.status == StepStatus.processing) {
-      subtitle = 'Being checked';
+    } else if (processing) {
+      subtitle = 'Checking records automatically…';
     } else if (step.status == StepStatus.notApplicable) {
-      subtitle = step.note ?? 'This department does not apply';
+      subtitle = step.note ?? 'Not applicable';
     } else {
-      subtitle = step.note ?? 'Cleared';
+      subtitle = step.note ?? 'Cleared automatically';
+    }
+
+    Widget nodeCircle = Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: dotBg,
+        shape: BoxShape.circle,
+        border: (locked || step.status == StepStatus.notApplicable)
+            ? Border.all(color: p.line)
+            : null,
+      ),
+      alignment: Alignment.center,
+      child: cleared
+          ? Icon(Icons.check, size: 18, color: dotFg)
+          : outstanding
+          ? Text(
+              '!',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: dotFg,
+              ),
+            )
+          : Text(
+              '$index',
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: dotFg,
+              ),
+            ),
+    );
+    if (processing) {
+      nodeCircle = EmployeePulsingNode(color: p.primary, child: nodeCircle);
     }
 
     return IntrinsicHeight(
@@ -657,81 +702,93 @@ class _TimelineTile extends StatelessWidget {
         children: [
           Column(
             children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(color: dotBg, shape: BoxShape.circle),
-                child: Icon(dotIcon, size: 16, color: dotFg),
-              ),
+              nodeCircle,
               if (!isLast)
-                Expanded(child: Container(width: 2, color: AppTheme.border)),
+                Expanded(
+                  child: Container(width: 2, color: cleared ? p.ok : p.line),
+                ),
             ],
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: locked ? const Color(0xFFF1F5F9) : Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
+              child: Material(
+                color: locked ? p.lockSoft.withValues(alpha: 0.6) : p.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(
                     color: outstanding
-                        ? const Color(0xFFF1B5B5)
-                        : AppTheme.border,
+                        ? p.bad.withValues(alpha: 0.5)
+                        : processing
+                        ? p.primary.withValues(alpha: 0.5)
+                        : p.line,
                   ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      step.department,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: locked ? AppTheme.textMuted : AppTheme.textDark,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: StepStatusBadge(step.status),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        color: AppTheme.textMuted,
-                      ),
-                    ),
-                    if (onViewIssue != null) ...[
-                      const SizedBox(height: 12),
-                      FilledButton.icon(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: _red,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 10,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onTap,
+                  child: Padding(
+                    padding: const EdgeInsets.all(15),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                step.department,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: locked ? p.lock : p.ink,
+                                ),
+                              ),
+                            ),
+                            Icon(Icons.chevron_right, size: 20, color: p.sub),
+                          ],
                         ),
-                        onPressed: onViewIssue,
-                        iconAlignment: IconAlignment.end,
-                        icon: const Icon(Icons.arrow_forward, size: 14),
-                        label: const Text(
-                          'View Issue',
+                        const SizedBox(height: 8),
+                        StepStatusBadge(step.status),
+                        const SizedBox(height: 8),
+                        Text(
+                          subtitle,
                           style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                            height: 1.35,
+                            color: p.sub,
                           ),
                         ),
-                      ),
-                    ],
-                  ],
+                        if (isCurrentOutstanding) ...[
+                          const SizedBox(height: 12),
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: p.bad,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 10,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            onPressed: onTap,
+                            iconAlignment: IconAlignment.end,
+                            icon: const Icon(Icons.arrow_forward, size: 15),
+                            label: const Text(
+                              'View Issue',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
