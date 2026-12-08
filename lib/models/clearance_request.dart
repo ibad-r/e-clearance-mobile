@@ -20,21 +20,31 @@ StepStatus _stageStatus(String? s) {
 
 class DepartmentStep {
   final String? id;
+  final String? departmentId;
+  final String? departmentCode;
   final String department;
   final StepStatus status;
   final String? note;
   final int stepOrder;
   final bool isRequired;
   final int? amountDue;
+  final DateTime? startedAt;
+  final DateTime? lastCheckedAt;
+  final DateTime? clearedAt;
 
   const DepartmentStep({
     this.id,
+    this.departmentId,
+    this.departmentCode,
     required this.department,
     required this.status,
     this.note,
     this.stepOrder = 0,
     this.isRequired = true,
     this.amountDue,
+    this.startedAt,
+    this.lastCheckedAt,
+    this.clearedAt,
   });
 
   bool get isEvaluated =>
@@ -47,11 +57,22 @@ class DepartmentStep {
   factory DepartmentStep.fromJson(Map<String, dynamic> json) {
     return DepartmentStep(
       id: json['id'] as String?,
+      departmentId: json['departmentId']?.toString(),
+      departmentCode: json['departmentCode']?.toString(),
       department: json['departmentName']?.toString() ?? 'Department',
       status: _stageStatus(json['status']?.toString()),
       note: json['outstandingNote']?.toString(),
       stepOrder: (json['stepOrder'] as num?)?.toInt() ?? 0,
       isRequired: json['isRequired'] as bool? ?? true,
+      startedAt: DateTime.tryParse(
+        json['startedAt']?.toString() ?? '',
+      )?.toLocal(),
+      lastCheckedAt: DateTime.tryParse(
+        json['lastCheckedAt']?.toString() ?? '',
+      )?.toLocal(),
+      clearedAt: DateTime.tryParse(
+        json['clearedAt']?.toString() ?? '',
+      )?.toLocal(),
     );
   }
 }
@@ -88,20 +109,33 @@ class ApprovalStep {
 
 class DepartmentIssue {
   const DepartmentIssue({
+    this.id,
     required this.stageId,
     required this.status,
     required this.reason,
+    this.openedAt,
+    this.resolvedAt,
   });
 
+  final String? id;
   final String stageId;
   final String status;
   final String? reason;
+  final DateTime? openedAt;
+  final DateTime? resolvedAt;
 
   factory DepartmentIssue.fromJson(Map<String, dynamic> json) =>
       DepartmentIssue(
+        id: json['id']?.toString(),
         stageId: json['requestStageId']?.toString() ?? '',
         status: json['status']?.toString() ?? '',
         reason: json['reason'] as String?,
+        openedAt: DateTime.tryParse(
+          json['openedAt']?.toString() ?? '',
+        )?.toLocal(),
+        resolvedAt: DateTime.tryParse(
+          json['resolvedAt']?.toString() ?? '',
+        )?.toLocal(),
       );
 }
 
@@ -137,7 +171,17 @@ class ClearanceRequest {
   /// Backend case status, e.g. IN_PROGRESS or ACTION_REQUIRED.
   final String status;
 
+  /// Optional sequential workflow identifier returned by PR #48 (`EMPLOYEE_SEQUENTIAL_V1`).
+  final String? workflow;
+
+  /// Current active/blocked department UUID returned by PR #48.
+  final String? currentDepartmentId;
+
+  /// Backend certificate eligibility flag (present on sequential cases).
+  final bool? certificateEligible;
+
   final DateTime? submittedAt;
+  final DateTime? completedAt;
   final DateTime lastWorkingDay;
   final String reason;
   final String remarks;
@@ -162,7 +206,11 @@ class ClearanceRequest {
     String caseId = '',
     required this.id,
     this.status = 'IN_PROGRESS',
+    this.workflow,
+    this.currentDepartmentId,
+    this.certificateEligible,
     required this.submittedAt,
+    this.completedAt,
     required this.lastWorkingDay,
     required this.reason,
     required this.remarks,
@@ -202,8 +250,14 @@ class ClearanceRequest {
       caseId: json['id'] as String,
       id: json['requestCode'] as String,
       status: json['status']?.toString() ?? '',
+      workflow: json['workflow']?.toString(),
+      currentDepartmentId: json['currentDepartmentId']?.toString(),
+      certificateEligible: json['certificateEligible'] as bool?,
       submittedAt: DateTime.tryParse(
         json['submittedAt']?.toString() ?? '',
+      )?.toLocal(),
+      completedAt: DateTime.tryParse(
+        json['completedAt']?.toString() ?? '',
       )?.toLocal(),
       lastWorkingDay: DateTime.parse(json['lastWorkingDate'] as String),
       reason: json['reasonForLeaving']?.toString() ?? '',
@@ -256,9 +310,20 @@ class ClearanceRequest {
       steps.every((step) => !step.isRequired || step.isEvaluated);
 
   String? get availableCertificateId =>
-      isCompleted && (certificateId?.isNotEmpty ?? false)
+      isCompleted &&
+          certificateEligible != false &&
+          (certificateId?.isNotEmpty ?? false)
       ? certificateId
       : null;
+
+  /// Returns the department UUID to send to `POST /employee/cases/{caseId}/recheck`.
+  String? recheckDepartmentIdFor(DepartmentStep step) {
+    final fromStep = step.departmentId?.trim();
+    if (fromStep != null && fromStep.isNotEmpty) return fromStep;
+    final fromCase = currentDepartmentId?.trim();
+    if (fromCase != null && fromCase.isNotEmpty) return fromCase;
+    return null;
+  }
 
   StepStatus get overallStatus {
     if (isCompleted) return StepStatus.cleared;

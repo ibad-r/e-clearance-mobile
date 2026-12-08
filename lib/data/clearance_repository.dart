@@ -6,6 +6,10 @@ abstract class ClearanceRepository {
   Future<ClearanceRequest> submit(ClearanceDraft draft);
   Future<List<ClearanceRequest>> listCases();
   Future<ClearanceRequest> getCase(String caseId);
+  Future<ClearanceRequest> recheckClearance({
+    required String caseId,
+    required String departmentId,
+  });
 }
 
 class ApiClearanceRepository implements ClearanceRepository {
@@ -50,6 +54,26 @@ class ApiClearanceRepository implements ClearanceRepository {
   @override
   Future<ClearanceRequest> getCase(String caseId) async {
     final data = await _api.get('/employee/cases/$caseId');
+    return _parseCase(data);
+  }
+
+  /// Calls `POST /api/v1/employee/cases/{caseId}/recheck` (PR #48) to
+  /// re-evaluate the current outstanding department against server-side records.
+  /// Never submits employee evidence or calls the legacy resolutions endpoint.
+  @override
+  Future<ClearanceRequest> recheckClearance({
+    required String caseId,
+    required String departmentId,
+  }) async {
+    final trimmedCase = caseId.trim();
+    final trimmedDept = departmentId.trim();
+    if (trimmedCase.isEmpty || trimmedDept.isEmpty) {
+      throw _invalid('Missing case or department identifier for recheck.');
+    }
+    final data = await _api.post(
+      '/employee/cases/$trimmedCase/recheck',
+      body: {'departmentId': trimmedDept},
+    );
     return _parseCase(data);
   }
 

@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/app_state.dart';
 import '../../../core/date_format.dart';
 import '../../../core/routes.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/employee_design.dart';
 import '../../../core/widgets/app_bottom_nav.dart';
 import '../../../core/widgets/step_status_badge.dart';
 import '../../../models/clearance_request.dart';
-
-const _red = Color(0xFFC62828);
 
 class ActiveDashboardScreen extends StatelessWidget {
   const ActiveDashboardScreen({
@@ -21,37 +20,6 @@ class ActiveDashboardScreen extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final bool refreshing;
   final String? error;
-
-  Future<void> _confirmLogout(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Log Out'),
-        content: const Text('Are you sure you want to log out?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppTheme.danger),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Log Out'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed == true && context.mounted) {
-      await context.read<AppState>().logout();
-      if (!context.mounted) return;
-      Navigator.pushNamedAndRemoveUntil(
-        context,
-        AppRoutes.login,
-        (route) => false,
-      );
-    }
-  }
 
   String get _greeting {
     final hour = DateTime.now().hour;
@@ -73,6 +41,7 @@ class ActiveDashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = EmployeePalette.of(context);
     final state = context.watch<AppState>();
     final emp = state.employee;
     final request = state.activeRequest;
@@ -83,298 +52,83 @@ class ActiveDashboardScreen extends StatelessWidget {
     final percent = (request.progress * 100).round();
     final isOutstanding = current?.status == StepStatus.outstanding;
     final name = emp?.name ?? '';
+    final issueReason = current == null
+        ? null
+        : (request.openIssueFor(current)?.reason ?? current.note);
 
     return Scaffold(
+      backgroundColor: p.bg,
       appBar: AppBar(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        backgroundColor: p.bg,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
-        title: const Text(
+        automaticallyImplyLeading: false,
+        title: Text(
           'E-Clearance',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w800,
-            color: AppTheme.textDark,
+            color: p.ink,
           ),
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.logout_rounded, color: AppTheme.textDark),
-            tooltip: 'Log out',
-            onPressed: () => _confirmLogout(context),
-          ),
-        ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 1, color: p.line),
+        ),
       ),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: onRefresh,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-            children: [
-              if (refreshing) const LinearProgressIndicator(minHeight: 2),
-              if (error != null)
-                ListTile(
-                  title: Text(error!),
-                  trailing: TextButton(
-                    onPressed: onRefresh,
-                    child: const Text('Retry'),
-                  ),
-                ),
-              Row(
-                children: [
-                  CircleAvatar(
-                    radius: 22,
-                    backgroundColor: AppTheme.primary,
-                    child: Text(
-                      _initials(name),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _greeting,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textMuted,
-                          ),
-                        ),
-                        Text(
-                          name,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: AppTheme.textDark,
-                          ),
-                        ),
-                        Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(
-                                text: emp?.id ?? '',
-                                style: const TextStyle(fontFamily: 'monospace'),
-                              ),
-                              TextSpan(text: ' · ${emp?.department ?? ''}'),
-                            ],
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            color: AppTheme.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+          child: EmployeeRiseIn(
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+              children: [
+                if (refreshing) ...[
+                  const LinearProgressIndicator(minHeight: 2),
+                  const SizedBox(height: 10),
                 ],
-              ),
-              const SizedBox(height: 20),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppTheme.border),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                if (error != null) ...[
+                  EmployeeCallout(
+                    tone: CalloutTone.bad,
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(error!)),
+                        TextButton(
+                          onPressed: onRefresh,
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                Row(
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            request.id,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontFamily: 'monospace',
-                              fontSize: 11.5,
-                              color: AppTheme.textMuted,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        if (request.isCompleted)
-                          const Text('Completed')
-                        else
-                          StepStatusBadge(request.overallStatus),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      current != null
-                          ? 'Current stage: ${current.department}'
-                          : request.isCompleted
-                          ? 'Clearance complete'
-                          : 'Waiting for clearance updates',
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.textDark,
+                    InkWell(
+                      borderRadius: BorderRadius.circular(26),
+                      onTap: () => Navigator.pushNamedAndRemoveUntil(
+                        context,
+                        AppRoutes.employeeProfile,
+                        (route) => false,
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            '${request.evaluatedCount} of $total stages evaluated',
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              color: AppTheme.textMuted,
-                            ),
-                          ),
+                      child: Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: p.primary,
+                          shape: BoxShape.circle,
                         ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '$percent%',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: AppTheme.textDark,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: LinearProgressIndicator(
-                        value: request.progress,
-                        minHeight: 8,
-                        backgroundColor: const Color(0xFFEEF1F6),
-                        color: AppTheme.primary,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      'Last working day · ${formatLongDate(request.lastWorkingDay)}',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        color: AppTheme.textMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 46,
-                      child: FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppTheme.primary,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        onPressed: () =>
-                            Navigator.pushNamed(context, AppRoutes.progress),
-                        child: const Text(
-                          'View Progress',
+                        alignment: Alignment.center,
+                        child: Text(
+                          _initials(name),
                           style: TextStyle(
-                            fontSize: 14,
+                            color: p.primaryInk,
+                            fontSize: 16,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (isOutstanding) ...[
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFDECEC),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFF5C6C6)),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Padding(
-                        padding: EdgeInsets.only(top: 1),
-                        child: Icon(
-                          Icons.warning_amber_rounded,
-                          size: 16,
-                          color: _red,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text.rich(
-                          TextSpan(
-                            children: [
-                              TextSpan(
-                                text: current!.amountLabel == null
-                                    ? '${current.department} has an outstanding issue. '
-                                    : '${current.department} has an outstanding balance of ${current.amountLabel}. ',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const TextSpan(
-                                text:
-                                    'The workflow is paused and later stages '
-                                    'are waiting until this is resolved.',
-                              ),
-                            ],
-                          ),
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            height: 1.45,
-                            color: _red,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              const SizedBox(height: 22),
-              const Text(
-                'Latest update',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.textDark,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppTheme.border),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: isOutstanding
-                            ? const Color(0xFFFDE8E8)
-                            : const Color(0xFFE6EEFC),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        isOutstanding
-                            ? Icons.warning_amber_rounded
-                            : Icons.check,
-                        size: 18,
-                        color: isOutstanding ? _red : AppTheme.primary,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -383,32 +137,244 @@ class ActiveDashboardScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            isOutstanding
-                                ? '${current!.department} outstanding issue recorded'
-                                : 'Clearance request submitted',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.textDark,
-                            ),
+                            _greeting,
+                            style: TextStyle(fontSize: 13, color: p.sub),
                           ),
-                          const SizedBox(height: 3),
                           Text(
-                            request.submittedAt == null
-                                ? 'Submission time not available'
-                                : formatDateTime(request.submittedAt!),
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              color: AppTheme.textMuted,
+                            name,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              height: 1.2,
+                              color: p.ink,
                             ),
                           ),
+                          Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: emp?.id ?? '',
+                                  style: const TextStyle(fontFamily: kMonoFont),
+                                ),
+                                if ((emp?.designation ?? '').isNotEmpty)
+                                  TextSpan(text: ' · ${emp!.designation}'),
+                              ],
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13, color: p.sub),
+                          ),
+                          if ((emp?.department ?? '').isNotEmpty)
+                            Text(
+                              emp!.department,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 13, color: p.sub),
+                            ),
                         ],
                       ),
                     ),
                   ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 20),
+                EmployeeCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              request.id,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: kMonoFont,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: p.sub,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          StepStatusBadge(
+                            request.overallStatus,
+                            labelOverride: request.isCompleted
+                                ? 'Completed'
+                                : null,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        request.isCompleted
+                            ? 'Clearance completed'
+                            : current != null
+                            ? 'Current: ${current.department}'
+                            : 'Waiting for clearance updates',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: p.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              '${request.evaluatedCount} of $total areas cleared',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: p.sub,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '$percent%',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: p.ink,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(99),
+                        child: TweenAnimationBuilder<double>(
+                          tween: Tween<double>(
+                            begin: 0,
+                            end: request.progress.clamp(0.0, 1.0),
+                          ),
+                          duration: const Duration(milliseconds: 450),
+                          curve: Curves.easeOutCubic,
+                          builder: (_, value, __) => LinearProgressIndicator(
+                            value: value > 0 ? value : 0.04,
+                            minHeight: 10,
+                            backgroundColor: p.lockSoft,
+                            color: request.isCompleted ? p.ok : p.primary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Last working day · ${formatLongDate(request.lastWorkingDay)}',
+                        style: TextStyle(fontSize: 12.5, color: p.sub),
+                      ),
+                      const SizedBox(height: 16),
+                      EmployeeButton(
+                        label: request.isCompleted
+                            ? 'View Certificate'
+                            : 'View Clearance Status',
+                        onPressed: () => Navigator.pushNamed(
+                          context,
+                          request.isCompleted
+                              ? AppRoutes.completion
+                              : AppRoutes.progress,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (isOutstanding) ...[
+                  const SizedBox(height: 14),
+                  EmployeeCallout(
+                    tone: CalloutTone.bad,
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: '${current!.department}: ',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          TextSpan(
+                            text:
+                                issueReason ??
+                                'An outstanding issue is recorded. ',
+                          ),
+                          const TextSpan(
+                            text:
+                                ' Workflow is paused until resolved and rechecked.',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                if (request.isCompleted) ...[
+                  const SizedBox(height: 14),
+                  EmployeeCallout(
+                    tone: CalloutTone.ok,
+                    icon: Icons.check_circle_outline,
+                    child: Text(
+                      'All $total areas are cleared or not applicable. Your clearance completion summary is ready.',
+                    ),
+                  ),
+                ],
+                const EmployeeSectionTitle('Latest update'),
+                EmployeeCard(
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: isOutstanding
+                              ? p.badSoft
+                              : request.isCompleted
+                              ? p.okSoft
+                              : p.primarySoft,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          isOutstanding
+                              ? Icons.warning_amber_rounded
+                              : Icons.check,
+                          size: 18,
+                          color: isOutstanding
+                              ? p.bad
+                              : request.isCompleted
+                              ? p.ok
+                              : p.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              request.isCompleted
+                                  ? 'Clearance completed'
+                                  : isOutstanding
+                                  ? '${current!.department} action required'
+                                  : 'Clearance request submitted',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: p.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              request.submittedAt == null
+                                  ? 'Submission time not available'
+                                  : formatDateTime(request.submittedAt!),
+                              style: TextStyle(fontSize: 12, color: p.sub),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

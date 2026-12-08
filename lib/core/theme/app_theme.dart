@@ -38,16 +38,43 @@ class AppTheme {
 
   static ThemeData light = ThemeData(
     useMaterial3: true,
-    colorScheme: ColorScheme.fromSeed(seedColor: primary, primary: primary),
+    fontFamily: 'Plus Jakarta Sans',
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: primary,
+      primary: primary,
+      surface: Colors.white,
+    ),
     scaffoldBackgroundColor: background,
     inputDecorationTheme: _inputTheme(
       fill: Colors.white,
       borderColor: border,
       hint: textMuted,
     ),
-    navigationBarTheme: NavigationBarThemeData(
+    navigationBarTheme: const NavigationBarThemeData(
       backgroundColor: Colors.white,
       indicatorColor: infoBg,
+    ),
+  );
+
+  static ThemeData dark = ThemeData(
+    useMaterial3: true,
+    brightness: Brightness.dark,
+    fontFamily: 'Plus Jakarta Sans',
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: const Color(0xFF6B96FF),
+      brightness: Brightness.dark,
+      primary: const Color(0xFF6B96FF),
+      surface: const Color(0xFF171E29),
+    ),
+    scaffoldBackgroundColor: const Color(0xFF0F141C),
+    inputDecorationTheme: _inputTheme(
+      fill: const Color(0xFF171E29),
+      borderColor: const Color(0xFF273144),
+      hint: const Color(0xFF9AA6B8),
+    ),
+    navigationBarTheme: const NavigationBarThemeData(
+      backgroundColor: Color(0xFF171E29),
+      indicatorColor: Color(0xFF1B2A4D),
     ),
   );
 }

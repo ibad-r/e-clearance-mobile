@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/app_state.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/routes.dart';
-import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/primary_button.dart';
+import '../../../core/theme/employee_design.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -36,7 +36,9 @@ class _LoginScreenState extends State<LoginScreen> {
       _error = null;
     });
     try {
-      await context.read<AppState>().login(_email.text.trim(), _password.text);
+      final state = context.read<AppState>();
+      await state.login(_email.text.trim(), _password.text);
+      state.employeeSignupJustCompleted = false;
       if (!mounted) return;
       Navigator.pushReplacementNamed(context, AppRoutes.dashboard);
     } on ApiException catch (e) {
@@ -66,139 +68,153 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final p = EmployeePalette.of(context);
+    final justRegistered = context
+        .watch<AppState>()
+        .employeeSignupJustCompleted;
+
     return Scaffold(
+      backgroundColor: p.bg,
       body: SafeArea(
-        child: SingleChildScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(20, 48, 20, 24),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 50,
-                  height: 50,
-                  decoration: BoxDecoration(
-                    color: AppTheme.primary,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(Icons.verified_user_outlined,
-                      color: Colors.white),
-                ),
-                const SizedBox(height: 20),
-                const Text(
-                  'E-Clearance',
-                  style: TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.textDark,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Riphah International University · Faculty of Computing. '
-                      'Sign in to track your employee clearance.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    height: 1.45,
-                    color: AppTheme.textMuted,
-                  ),
-                ),
-                const SizedBox(height: 28),
-                const _Label('Email'),
-                TextFormField(
-                  controller: _email,
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
-                  validator: _validateEmail,
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.mail_outline, size: 20),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const _Label('Password'),
-                TextFormField(
-                  controller: _password,
-                  obscureText: _obscure,
-                  textInputAction: TextInputAction.done,
-                  onFieldSubmitted: (_) => _submit(),
-                  validator: _validatePassword,
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.lock_outline, size: 20),
-                    suffixIcon: IconButton(
-                      icon: Icon(_obscure
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined),
-                      onPressed: () => setState(() => _obscure = !_obscure),
+        child: EmployeeRiseIn(
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(20, 36, 20, 28),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const EmployeeLogo(size: 64),
+                  const SizedBox(height: 24),
+                  Text(
+                    'E-Clearance',
+                    style: TextStyle(
+                      fontSize: 30,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.5,
+                      height: 1.15,
+                      color: p.ink,
                     ),
                   ),
-                ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: () => ScaffoldMessenger.of(context)
-                        .showSnackBar(const SnackBar(
-                        content: Text('Not available in this demo'))),
-                    child: const Text('Forgot password?',
-                        style: TextStyle(fontSize: 12)),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Riphah International University · Faculty of Computing. '
+                    'Sign in to track your employee clearance.',
+                    style: TextStyle(fontSize: 15, height: 1.45, color: p.sub),
                   ),
-                ),
-                if (_error != null)
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    margin: const EdgeInsets.only(bottom: 12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFEF2F2),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFFECACA)),
+                  if (justRegistered) ...[
+                    const SizedBox(height: 18),
+                    const EmployeeCallout(
+                      tone: CalloutTone.ok,
+                      icon: Icons.check_circle_outline,
+                      child: Text(
+                        'Account created. Log in with your new password.',
+                      ),
                     ),
-                    child: Text(
-                      _error!,
-                      style: const TextStyle(
-                          color: AppTheme.danger, fontSize: 13),
+                  ],
+                  const SizedBox(height: 30),
+                  _FieldLabel('Email', color: p.ink),
+                  TextFormField(
+                    controller: _email,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    validator: _validateEmail,
+                    style: TextStyle(fontSize: 15, color: p.ink),
+                    decoration: const InputDecoration(
+                      hintText: 'name@university.edu',
+                      prefixIcon: Icon(Icons.mail_outline, size: 20),
                     ),
                   ),
-                PrimaryButton(
-                  label: 'Log in',
-                  loading: _loading,
-                  onPressed: _submit,
-                ),
-                const SizedBox(height: 14),
-                const Center(
-                  child: Text(
-                    'Use your university-issued email. Contact IT support '
-                        'if you cannot sign in.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                  const SizedBox(height: 16),
+                  _FieldLabel('Password', color: p.ink),
+                  TextFormField(
+                    controller: _password,
+                    obscureText: _obscure,
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) => _submit(),
+                    validator: _validatePassword,
+                    style: TextStyle(fontSize: 15, color: p.ink),
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.lock_outline, size: 20),
+                      suffixIcon: IconButton(
+                        tooltip: _obscure ? 'Show password' : 'Hide password',
+                        icon: Icon(
+                          _obscure
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                          size: 20,
+                        ),
+                        onPressed: () => setState(() => _obscure = !_obscure),
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 28),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppTheme.infoBg,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFD3DEF8)),
-                  ),
-                  child: const Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(Icons.verified_user_outlined,
-                          size: 16, color: AppTheme.primary),
-                      SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Sign in with the account provided for you.',
-                          style: TextStyle(
-                              fontSize: 12, color: AppTheme.primary),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Password reset is not available yet. Contact IT support.',
+                          ),
                         ),
                       ),
-                    ],
+                      child: Text(
+                        'Forgot password?',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: p.primary,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                  if (_error != null) ...[
+                    EmployeeCallout(
+                      tone: CalloutTone.bad,
+                      child: Semantics(liveRegion: true, child: Text(_error!)),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  const SizedBox(height: 4),
+                  EmployeeButton(
+                    label: 'Log in',
+                    loadingLabel: 'Signing in…',
+                    loading: _loading,
+                    onPressed: _submit,
+                  ),
+                  const SizedBox(height: 12),
+                  EmployeeButton(
+                    label: 'Create Account',
+                    variant: EmployeeButtonVariant.secondary,
+                    onPressed: _loading
+                        ? null
+                        : () {
+                            context.read<AppState>().employeeSignup.reset();
+                            Navigator.pushNamed(
+                              context,
+                              AppRoutes.employeeSignup,
+                            );
+                          },
+                  ),
+                  const SizedBox(height: 16),
+                  Center(
+                    child: Text(
+                      'Use your university-issued email. Contact IT support if you cannot sign in.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13, color: p.sub),
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                  const EmployeeCallout(
+                    tone: CalloutTone.info,
+                    icon: Icons.verified_user_outlined,
+                    child: Text(
+                      'Sign in with your registered employee account or create an account if your address is on the university roster.',
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -207,9 +223,11 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-class _Label extends StatelessWidget {
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel(this.text, {required this.color});
+
   final String text;
-  const _Label(this.text);
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
@@ -217,10 +235,10 @@ class _Label extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 6),
       child: Text(
         text,
-        style: const TextStyle(
-          fontSize: 12,
+        style: TextStyle(
+          fontSize: 13,
           fontWeight: FontWeight.w600,
-          color: AppTheme.textDark,
+          color: color,
         ),
       ),
     );

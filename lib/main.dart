@@ -79,19 +79,24 @@ class _MyAppState extends State<MyApp> {
   Widget build(BuildContext context) {
     return ChangeNotifierProvider<AppState>.value(
       value: _state,
-      child: MaterialApp(
-        title: 'E-Clearance',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.light,
-        themeMode: ThemeMode.light,
-        navigatorKey: _navigatorKey,
-        scaffoldMessengerKey: _messengerKey,
-        initialRoute: _initialRoute,
-        routes: AppRoutes.table,
-        // Shows a spinner until the saved session has been checked.
-        builder: (context, child) => _ready
-            ? child!
-            : const Scaffold(body: Center(child: CircularProgressIndicator())),
+      child: Consumer<AppState>(
+        builder: (context, state, _) => MaterialApp(
+          title: 'E-Clearance',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          themeMode: state.themeMode,
+          navigatorKey: _navigatorKey,
+          scaffoldMessengerKey: _messengerKey,
+          initialRoute: _initialRoute,
+          routes: AppRoutes.table,
+          // Shows a spinner until the saved session has been checked.
+          builder: (context, child) => _ready
+              ? child!
+              : const Scaffold(
+                  body: Center(child: CircularProgressIndicator()),
+                ),
+        ),
       ),
     );
   }

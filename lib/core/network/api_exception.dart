@@ -22,6 +22,9 @@ class ApiException implements Exception {
   /// Employee flow.
   bool get isActiveCaseExists => code == 'ACTIVE_CASE_EXISTS';
 
+  /// Returned when the current blocking stage changed before recheck ran (409).
+  bool get isStageChanged => code == 'CLEARANCE_STAGE_CHANGED';
+
   /// Student flow (proposed code, confirm with Ibad).
   bool get isActiveRequestExists => code == 'ACTIVE_REQUEST_EXISTS';
 

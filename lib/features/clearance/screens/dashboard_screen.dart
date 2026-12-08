@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/app_state.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/routes.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/employee_design.dart';
 import '../../../core/widgets/app_bottom_nav.dart';
 import 'active_dashboard_screen.dart';
 
@@ -23,7 +24,6 @@ class _DashboardScreenState extends State<DashboardScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // Always check the backend for the employee's case when this opens.
     WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
   }
 
@@ -63,37 +63,6 @@ class _DashboardScreenState extends State<DashboardScreen>
     });
   }
 
-  Future<void> _confirmLogout(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Log Out'),
-        content: const Text('Are you sure you want to log out?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppTheme.danger),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Log Out'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed == true && context.mounted) {
-      await context.read<AppState>().logout();
-      if (!context.mounted) return;
-      Navigator.pushNamedAndRemoveUntil(
-        context,
-        AppRoutes.login,
-        (route) => false,
-      );
-    }
-  }
-
   String get _greeting {
     final hour = DateTime.now().hour;
     if (hour < 12) return 'Good morning,';
@@ -116,7 +85,6 @@ class _DashboardScreenState extends State<DashboardScreen>
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
 
-    // When the backend has a case for this employee, show the active view.
     if (state.hasActiveRequest) {
       return ActiveDashboardScreen(
         onRefresh: _refresh,
@@ -125,297 +93,324 @@ class _DashboardScreenState extends State<DashboardScreen>
       );
     }
 
+    final p = EmployeePalette.of(context);
     final emp = state.employee;
     final name = emp?.name ?? '';
 
     return Scaffold(
+      backgroundColor: p.bg,
       appBar: AppBar(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        backgroundColor: p.bg,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
-        title: const Text(
+        automaticallyImplyLeading: false,
+        title: Text(
           'E-Clearance',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w800,
-            color: AppTheme.textDark,
+            color: p.ink,
           ),
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.logout_rounded, color: AppTheme.textDark),
-            tooltip: 'Log out',
-            onPressed: () => _confirmLogout(context),
-          ),
-        ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 1, color: p.line),
+        ),
       ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            if (_refreshing) ...[
-              const LinearProgressIndicator(minHeight: 2),
-              const SizedBox(height: 10),
-            ],
-            if (_error != null) ...[
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFEF2F2),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: const Color(0xFFFECACA)),
-                ),
-                child: Row(
+        child: RefreshIndicator(
+          onRefresh: _refresh,
+          child: EmployeeRiseIn(
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+              children: [
+                if (_refreshing) ...[
+                  const LinearProgressIndicator(minHeight: 2),
+                  const SizedBox(height: 12),
+                ],
+                if (_error != null) ...[
+                  EmployeeCallout(
+                    tone: CalloutTone.bad,
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(_error!)),
+                        TextButton(
+                          onPressed: _refresh,
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                // Greeting header (tap avatar to open Profile)
+                Row(
                   children: [
-                    Expanded(
-                      child: Text(
-                        _error!,
-                        style: const TextStyle(
-                          color: AppTheme.danger,
-                          fontSize: 12.5,
+                    Semantics(
+                      button: true,
+                      label: 'Open profile',
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(26),
+                        onTap: () => Navigator.pushNamedAndRemoveUntil(
+                          context,
+                          AppRoutes.employeeProfile,
+                          (route) => false,
+                        ),
+                        child: Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: p.primary,
+                            shape: BoxShape.circle,
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            _initials(name),
+                            style: TextStyle(
+                              color: p.primaryInk,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                    TextButton(onPressed: _refresh, child: const Text('Retry')),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _greeting,
+                            style: TextStyle(fontSize: 13, color: p.sub),
+                          ),
+                          Text(
+                            name,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              height: 1.2,
+                              color: p.ink,
+                            ),
+                          ),
+                          Text.rich(
+                            TextSpan(
+                              children: [
+                                TextSpan(
+                                  text: emp?.id ?? '',
+                                  style: const TextStyle(fontFamily: kMonoFont),
+                                ),
+                                if ((emp?.designation ?? '').isNotEmpty)
+                                  TextSpan(text: ' · ${emp!.designation}'),
+                              ],
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 13, color: p.sub),
+                          ),
+                          if ((emp?.department ?? '').isNotEmpty)
+                            Text(
+                              emp!.department,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 13, color: p.sub),
+                            ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 10),
-            ],
-            Row(
-              children: [
-                CircleAvatar(
-                  radius: 24,
-                  backgroundColor: AppTheme.primary,
-                  child: Text(
-                    _initials(name),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                    ),
+                const SizedBox(height: 20),
+                EmployeeCard(
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: p.lockSoft,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.hourglass_empty_rounded,
+                          size: 20,
+                          color: p.lock,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'No active clearance',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
+                                color: p.ink,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'You have not started a clearance request.',
+                              style: TextStyle(fontSize: 13, color: p.sub),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
+                const SizedBox(height: 16),
+                // Primary hero card matching Figma
+                Container(
+                  padding: const EdgeInsets.all(22),
+                  decoration: BoxDecoration(
+                    color: p.primary,
+                    borderRadius: BorderRadius.circular(24),
+                    boxShadow: p.cardShadow,
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        _greeting,
-                        style: const TextStyle(
+                        'LEAVING THE UNIVERSITY?',
+                        style: TextStyle(
+                          color: p.primaryInk.withValues(alpha: 0.8),
                           fontSize: 12,
-                          color: AppTheme.textMuted,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.7,
                         ),
                       ),
+                      const SizedBox(height: 8),
                       Text(
-                        name,
-                        style: const TextStyle(
-                          fontSize: 18,
+                        'Start your clearance in under 2 minutes',
+                        style: TextStyle(
+                          color: p.primaryInk,
+                          fontSize: 23,
+                          height: 1.2,
                           fontWeight: FontWeight.w800,
-                          color: AppTheme.textDark,
                         ),
                       ),
+                      const SizedBox(height: 8),
                       Text(
-                        '${emp?.id ?? ''} · ${emp?.department ?? ''}',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: AppTheme.textMuted,
+                        'You start your own request. Your details are pre-filled and all 14 areas are checked automatically, one at a time.',
+                        style: TextStyle(
+                          color: p.primaryInk.withValues(alpha: 0.9),
+                          fontSize: 14,
+                          height: 1.45,
                         ),
+                      ),
+                      const SizedBox(height: 18),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 52,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: const Color(0xFF1F4BB5),
+                            disabledBackgroundColor: Colors.white.withValues(
+                              alpha: 0.7,
+                            ),
+                            disabledForegroundColor: const Color(0xFF1F4BB5),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: _refreshing
+                              ? null
+                              : () => Navigator.pushNamed(
+                                  context,
+                                  AppRoutes.newClearance,
+                                ),
+                          iconAlignment: IconAlignment.end,
+                          icon: const Icon(Icons.arrow_forward, size: 18),
+                          label: const Text(
+                            'Start Clearance',
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const EmployeeSectionTitle('How it works'),
+                EmployeeCard(
+                  child: Column(
+                    children: const [
+                      _StepRow(
+                        1,
+                        'Confirm your details and submit your request',
+                      ),
+                      SizedBox(height: 14),
+                      _StepRow(
+                        2,
+                        '14 clearance areas are checked automatically, in order',
+                      ),
+                      SizedBox(height: 14),
+                      _StepRow(
+                        3,
+                        'If an area needs action, resolve it with the department and tap Recheck Clearance',
+                      ),
+                      SizedBox(height: 14),
+                      _StepRow(
+                        4,
+                        'When every area is cleared, your completion summary is available',
                       ),
                     ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 16),
-            _whiteCard(
-              child: const Row(
-                children: [
-                  CircleAvatar(
-                    radius: 18,
-                    backgroundColor: Color(0xFFF1F5F9),
-                    child: Icon(
-                      Icons.hourglass_empty,
-                      size: 18,
-                      color: AppTheme.textMuted,
-                    ),
-                  ),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'No active clearance',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                            color: AppTheme.textDark,
-                          ),
-                        ),
-                        Text(
-                          'You have not started a clearance request.',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: AppTheme.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: AppTheme.primary,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'LEAVING THE UNIVERSITY?',
-                    style: TextStyle(
-                      color: Color(0xFFD3DEF8),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Start your clearance request',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 22,
-                      height: 1.2,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Your details are pre-filled from your employee record. '
-                    'Submit one request and track its status here.',
-                    style: TextStyle(
-                      color: Color(0xFFE3EAFB),
-                      fontSize: 12,
-                      height: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 46,
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: AppTheme.primary,
-                        disabledBackgroundColor: const Color(0xFFD3DEF8),
-                        disabledForegroundColor: AppTheme.primary,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      // Disabled while we check the backend, so a second
-                      // request cannot be started by mistake.
-                      onPressed: _refreshing
-                          ? null
-                          : () => Navigator.pushNamed(
-                              context,
-                              AppRoutes.newClearance,
-                            ),
-                      iconAlignment: IconAlignment.end,
-                      icon: const Icon(Icons.arrow_forward, size: 18),
-                      label: const Text(
-                        'Start Clearance',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-            const Text(
-              'How it works',
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 15,
-                color: AppTheme.textDark,
-              ),
-            ),
-            const SizedBox(height: 10),
-            _whiteCard(
-              child: const Column(
-                children: [
-                  _Step(1, 'Submit one online request'),
-                  _Step(2, 'Departments are checked in order'),
-                  _Step(3, 'Resolve any outstanding issue with the department'),
-                  _Step(4, 'Track completion in your clearance timeline'),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
       ),
       bottomNavigationBar: const AppBottomNav(currentIndex: 0),
     );
   }
-
-  static Widget _whiteCard({required Widget child}) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0F0F172A),
-            blurRadius: 8,
-            offset: Offset(0, 2),
-          ),
-        ],
-      ),
-      child: child,
-    );
-  }
 }
 
-class _Step extends StatelessWidget {
-  final int n;
+class _StepRow extends StatelessWidget {
+  const _StepRow(this.number, this.text);
+
+  final int number;
   final String text;
-  const _Step(this.n, this.text);
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 11,
-            backgroundColor: AppTheme.infoBg,
-            child: Text(
-              '$n',
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.primary,
-              ),
+    final p = EmployeePalette.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Container(
+          width: 28,
+          height: 28,
+          decoration: BoxDecoration(
+            color: p.primarySoft,
+            shape: BoxShape.circle,
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            '$number',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: p.primary,
             ),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(fontSize: 12.5, color: AppTheme.textDark),
-            ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(fontSize: 14, height: 1.35, color: p.ink),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

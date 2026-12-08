@@ -1,48 +1,45 @@
 import 'package:flutter/material.dart';
 import '../../models/clearance_request.dart';
-import '../theme/app_theme.dart';
+import '../theme/employee_design.dart';
 
 class StepStatusBadge extends StatelessWidget {
   final StepStatus status;
-  const StepStatusBadge(this.status, {super.key});
+  final String? labelOverride;
+  const StepStatusBadge(this.status, {super.key, this.labelOverride});
 
   @override
   Widget build(BuildContext context) {
+    final p = EmployeePalette.of(context);
     final (label, icon, fg, bg) = switch (status) {
       StepStatus.cleared => (
         'Cleared',
         Icons.check_circle_outline,
-        const Color(0xFF16803C),
-        const Color(0xFFE5F5EA),
+        p.ok,
+        p.okSoft,
       ),
       StepStatus.notApplicable => (
         'Not Applicable',
         Icons.remove_circle_outline,
-        const Color(0xFF475569),
-        const Color(0xFFE9EDF3),
+        p.lock,
+        p.lockSoft,
       ),
       StepStatus.processing => (
         'Checking',
         Icons.autorenew,
-        AppTheme.primary,
-        const Color(0xFFE6EEFC),
+        p.primary,
+        p.primarySoft,
       ),
       StepStatus.outstanding => (
         'Action Required',
         Icons.error_outline,
-        const Color(0xFFC62828),
-        const Color(0xFFFDE8E8),
+        p.bad,
+        p.badSoft,
       ),
-      StepStatus.locked => (
-        'Pending',
-        Icons.lock_outline,
-        const Color(0xFF64748B),
-        const Color(0xFFE9EDF3),
-      ),
+      StepStatus.locked => ('Pending', Icons.lock_outline, p.lock, p.lockSoft),
     };
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(20),
@@ -50,12 +47,12 @@ class StepStatusBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 12, color: fg),
+          Icon(icon, size: 13, color: fg),
           const SizedBox(width: 5),
           Text(
-            label,
+            labelOverride ?? label,
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
               color: fg,
             ),

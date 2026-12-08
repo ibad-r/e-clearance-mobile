@@ -5,6 +5,7 @@ import '../../../core/date_format.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/routes.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/employee_design.dart';
 import '../../../core/widgets/step_progress_bar.dart';
 
 class ReviewScreen extends StatefulWidget {
@@ -184,6 +185,13 @@ class _ReviewScreenState extends State<ReviewScreen> {
                     ),
                   ],
                 ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            const EmployeeCallout(
+              tone: CalloutTone.info,
+              child: Text(
+                'After you submit, the system checks all 14 clearance areas automatically, one at a time, in backend order.',
               ),
             ),
           ],
