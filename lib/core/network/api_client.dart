@@ -1,11 +1,24 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
 import 'api_exception.dart';
+
+class BinaryApiResponse {
+  const BinaryApiResponse({
+    required this.bytes,
+    required this.contentType,
+    this.filename,
+  });
+
+  final Uint8List bytes;
+  final String contentType;
+  final String? filename;
+}
 
 class ApiClient {
   ApiClient({
@@ -26,6 +39,76 @@ class ApiClient {
   void Function()? onUnauthorized;
 
   Future<dynamic> get(String path) => _send('GET', path);
+
+  /// Performs an authenticated binary GET request (e.g. PDF certificate download).
+  /// Never attempts to decode the success body as JSON; error responses are still
+  /// parsed as JSON `ApiException`s when present.
+  Future<BinaryApiResponse> getBytes(
+    String path, {
+    String accept = 'application/pdf',
+  }) async {
+    final uri = Uri.parse('$baseUrl$path');
+    final token = authToken;
+    final headers = <String, String>{
+      'Accept': accept,
+      if (token != null) 'Authorization': 'Bearer $token',
+    };
+
+    final http.Response response;
+    try {
+      response = await _http.get(uri, headers: headers).timeout(timeout);
+    } on TimeoutException {
+      throw ApiException.network(
+        'The server took too long to respond. Please try again.',
+      );
+    } on SocketException {
+      throw ApiException.network(
+        'Cannot reach the server. Check your connection and try again.',
+      );
+    } on http.ClientException {
+      throw ApiException.network(
+        'Cannot reach the server. Check your connection and try again.',
+      );
+    }
+
+    final status = response.statusCode;
+    if (status >= 200 && status < 300) {
+      return BinaryApiResponse(
+        bytes: response.bodyBytes,
+        contentType: response.headers['content-type'] ?? '',
+        filename: _parseAttachmentFilename(
+          response.headers['content-disposition'],
+        ),
+      );
+    }
+
+    dynamic decoded;
+    if (response.bodyBytes.isNotEmpty) {
+      try {
+        decoded = jsonDecode(utf8.decode(response.bodyBytes));
+      } on FormatException {
+        decoded = null;
+      }
+    }
+    if (status == 401 && token != null && authToken == token) {
+      onUnauthorized?.call();
+    }
+    throw ApiException.fromResponse(status, decoded);
+  }
+
+  static String? _parseAttachmentFilename(String? header) {
+    if (header == null || header.isEmpty) return null;
+    final quoted = RegExp(
+      r'filename\s*=\s*"([^"]+)"',
+      caseSensitive: false,
+    ).firstMatch(header);
+    if (quoted != null) return quoted.group(1)?.trim();
+    final bare = RegExp(
+      r'filename\s*=\s*([^;\s]+)',
+      caseSensitive: false,
+    ).firstMatch(header);
+    return bare?.group(1)?.trim();
+  }
 
   Future<dynamic> post(String path, {Map<String, dynamic>? body}) =>
       _send('POST', path, body: body ?? const {});

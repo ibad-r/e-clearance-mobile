@@ -511,6 +511,7 @@ void main() {
           certificateId: 'CERT-2025-0087-RIU',
         );
 
+        var notificationsRead = false;
         final api = ApiClient(
           baseUrl: _baseUrl,
           httpClient: MockClient((req) async {
@@ -545,6 +546,43 @@ void main() {
                 'data': [completedCase, olderCase],
               });
             }
+            if (req.method == 'GET' &&
+                req.url.path.endsWith('/notifications')) {
+              return _json(200, {
+                'data': {
+                  'items': [
+                    {
+                      'id': 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+                      'type': 'COMPLETED',
+                      'title': 'Clearance completed',
+                      'message': 'All 14 areas are cleared.',
+                      'createdAt': '2026-10-02T09:00:00.000Z',
+                      'readAt': notificationsRead
+                          ? '2026-10-02T09:05:00.000Z'
+                          : null,
+                    },
+                  ],
+                  'unreadCount': notificationsRead ? 0 : 1,
+                  'nextOffset': null,
+                },
+              });
+            }
+            if (req.method == 'POST' &&
+                req.url.path.endsWith('/notifications/read-all')) {
+              notificationsRead = true;
+              return http.Response('', 204);
+            }
+            if (req.method == 'GET' && req.url.path.endsWith('/pdf')) {
+              return http.Response.bytes(
+                '%PDF-1.4\n%test\n'.codeUnits,
+                200,
+                headers: {
+                  'content-type': 'application/pdf',
+                  'content-disposition':
+                      'attachment; filename="CERT-2026-0042-RIU.pdf"',
+                },
+              );
+            }
             return _json(200, {'data': completedCase});
           }),
         );
@@ -571,14 +609,9 @@ void main() {
         expect(find.text('CERT-2026-0042-RIU'), findsOneWidget);
         expect(find.text('1. HDS Department'), findsOneWidget);
 
-        await tester.tap(find.text('Download PDF (Unavailable)'));
-        await tester.pump();
-        expect(
-          find.text(
-            'PDF certificate download is not yet available from the backend.',
-          ),
-          findsOneWidget,
-        );
+        await tester.tap(find.text('Download Certificate PDF'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('CERT-2026-0042-RIU.pdf'), findsOneWidget);
 
         // 2. History (real GET /employee/cases list)
         await tester.pumpWidget(
@@ -588,15 +621,15 @@ void main() {
         expect(find.text('ECLR-2026-0042'), findsOneWidget);
         expect(find.text('ECLR-2025-0087'), findsOneWidget);
 
-        // 3. Notifications (derived from case state, Mark all read works)
+        // 3. Notifications (persistent backend feed, Mark all read works)
         await tester.pumpWidget(
           _app(state, initialRoute: AppRoutes.employeeNotifications),
         );
         await tester.pumpAndSettle();
         expect(find.text('Notifications'), findsOneWidget);
-        expect(state.unreadNotificationCount, greaterThan(0));
+        expect(state.unreadNotificationCount, 1);
         await tester.tap(find.text('Mark all read'));
-        await tester.pump();
+        await tester.pumpAndSettle();
         expect(state.unreadNotificationCount, 0);
 
         // 4. Profile & Appearance switcher

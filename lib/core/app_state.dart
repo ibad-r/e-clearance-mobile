@@ -1,40 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../models/employee.dart';
 import '../models/clearance_request.dart';
+import '../data/certificate_repository.dart';
 import '../data/clearance_repository.dart';
 import '../data/employee_signup_repository.dart';
+import '../data/notifications_repository.dart';
+import '../data/password_repository.dart';
 import '../data/profile_repository.dart';
 import '../features/student/data/student_demo_auth.dart';
 import 'auth/auth_repository.dart';
 import 'auth/auth_user.dart';
 import 'network/api_client.dart';
 import 'network/api_exception.dart';
-
-enum EmployeeNotificationTone { info, ok, bad }
-
-/// Notification item derived strictly from real backend case state (no fake
-/// server push notifications).
-class EmployeeNotification {
-  const EmployeeNotification({
-    required this.id,
-    required this.title,
-    required this.message,
-    required this.timestamp,
-    required this.tone,
-    required this.unread,
-    required this.targetRoute,
-    this.stageStepOrder,
-  });
-
-  final String id;
-  final String title;
-  final String message;
-  final DateTime? timestamp;
-  final EmployeeNotificationTone tone;
-  final bool unread;
-  final String targetRoute;
-  final int? stageStepOrder;
-}
 
 class AppState extends ChangeNotifier {
   AppState({
@@ -43,12 +22,23 @@ class AppState extends ChangeNotifier {
     ProfileRepository? profile,
     ClearanceRepository? clearance,
     EmployeeSignupService? employeeSignup,
+    CertificateRepository? certificates,
+    NotificationsRepository? notificationsRepository,
+    PasswordRepository? passwords,
     StudentDemoAuth? studentDemo,
   }) : _api = apiClient ?? ApiClient() {
     _auth = auth ?? AuthRepository(apiClient: _api);
     _profile = profile ?? ProfileRepository(apiClient: _api);
     _clearance = clearance ?? ApiClearanceRepository(apiClient: _api);
     _employeeSignup = employeeSignup ?? EmployeeSignupRepository(_api);
+    _certificates = certificates ?? CertificateRepository(apiClient: _api);
+    _notificationsRepository =
+        notificationsRepository ?? NotificationsRepository(apiClient: _api);
+    _employeeNotifications = NotificationFeedController(
+      repository: _notificationsRepository,
+    );
+    _employeeNotifications.addListener(notifyListeners);
+    _passwords = passwords ?? PasswordRepository(apiClient: _api);
     this.studentDemo =
         studentDemo ??
         (const bool.fromEnvironment('STUDENT_DEMO') ? StudentDemoAuth() : null);
@@ -60,6 +50,10 @@ class AppState extends ChangeNotifier {
   late final ProfileRepository _profile;
   late final ClearanceRepository _clearance;
   late final EmployeeSignupService _employeeSignup;
+  late final CertificateRepository _certificates;
+  late final NotificationsRepository _notificationsRepository;
+  late final NotificationFeedController _employeeNotifications;
+  late final PasswordRepository _passwords;
   late final StudentDemoAuth? studentDemo;
 
   /// Shared HTTP client. The Student module reuses it, so there is only one
@@ -68,6 +62,20 @@ class AppState extends ChangeNotifier {
 
   /// Employee OTP signup service backed by the shared [ApiClient].
   EmployeeSignupService get employeeSignup => _employeeSignup;
+
+  /// Shared certificate PDF download repository.
+  CertificateRepository get certificates => _certificates;
+
+  /// Shared persistent notifications repository (each role owns its own controller).
+  NotificationsRepository get notificationsRepository =>
+      _notificationsRepository;
+
+  /// Employee-scoped persistent notification feed (isolated from Student state).
+  NotificationFeedController get employeeNotifications =>
+      _employeeNotifications;
+
+  /// Shared change-password & forgot-password repository.
+  PasswordRepository get passwords => _passwords;
 
   ThemeMode _themeMode = ThemeMode.light;
   ThemeMode get themeMode => _themeMode;
@@ -110,7 +118,6 @@ class AppState extends ChangeNotifier {
   int _caseReadSequence = 0;
   Set<String> _knownCaseIds = {};
   Set<String>? _casesBeforeUncertainSubmit;
-  final Set<String> _readNotificationIds = {};
 
   // Form values live here, so they survive moving between screens.
   final ClearanceDraft draft = ClearanceDraft();
@@ -131,6 +138,7 @@ class AppState extends ChangeNotifier {
     }
     sessionExpired = false;
     await _loadCasesQuietly();
+    unawaited(_employeeNotifications.refresh(quiet: true));
     notifyListeners();
   }
 
@@ -170,6 +178,7 @@ class AppState extends ChangeNotifier {
     employee = Employee.fromProfile(profile, email: user.email);
     sessionExpired = false;
     await _loadCasesQuietly();
+    unawaited(_employeeNotifications.refresh(quiet: true));
     notifyListeners();
     return true;
   }
@@ -209,96 +218,7 @@ class AppState extends ChangeNotifier {
     casesError = null;
   }
 
-  /// Notifications derived exclusively from loaded backend clearance cases.
-  List<EmployeeNotification> get notifications {
-    final list = <EmployeeNotification>[];
-    final current = activeRequest;
-    if (current != null) {
-      if (current.isCompleted) {
-        final id = 'completed:${current.caseId}';
-        list.add(
-          EmployeeNotification(
-            id: id,
-            title: 'Clearance completed',
-            message:
-                'All ${current.stageCount} areas are cleared or not applicable for ${current.id}.',
-            timestamp: current.completedAt ?? current.submittedAt,
-            tone: EmployeeNotificationTone.ok,
-            unread: !_readNotificationIds.contains(id),
-            targetRoute: '/clearance/completed',
-          ),
-        );
-      } else {
-        final step = current.currentStep;
-        if (step != null && step.status == StepStatus.outstanding) {
-          final reason =
-              current.openIssueFor(step)?.reason ??
-              step.note ??
-              'Action required to continue clearance.';
-          final id = 'action:${current.caseId}:${step.stepOrder}:$reason';
-          list.add(
-            EmployeeNotification(
-              id: id,
-              title: 'Action required · ${step.department}',
-              message: reason,
-              timestamp: step.lastCheckedAt ?? current.submittedAt,
-              tone: EmployeeNotificationTone.bad,
-              unread: !_readNotificationIds.contains(id),
-              targetRoute: '/clearance/progress',
-              stageStepOrder: step.stepOrder,
-            ),
-          );
-        }
-        for (final cleared in current.steps.reversed) {
-          if (cleared.status == StepStatus.cleared) {
-            final id = 'cleared:${current.caseId}:${cleared.stepOrder}';
-            list.add(
-              EmployeeNotification(
-                id: id,
-                title: 'Department cleared',
-                message: '${cleared.department} is cleared.',
-                timestamp: cleared.clearedAt ?? cleared.lastCheckedAt,
-                tone: EmployeeNotificationTone.ok,
-                unread: !_readNotificationIds.contains(id),
-                targetRoute: '/clearance/progress',
-                stageStepOrder: cleared.stepOrder,
-              ),
-            );
-          }
-        }
-      }
-      final submitId = 'submitted:${current.caseId}';
-      list.add(
-        EmployeeNotification(
-          id: submitId,
-          title: 'Clearance request submitted',
-          message: 'Request ${current.id} was recorded for sequential review.',
-          timestamp: current.submittedAt,
-          tone: EmployeeNotificationTone.info,
-          unread: !_readNotificationIds.contains(submitId),
-          targetRoute: '/clearance/progress',
-        ),
-      );
-    }
-    return list;
-  }
-
-  int get unreadNotificationCount =>
-      notifications.where((n) => n.unread).length;
-
-  void markNotificationRead(String id) {
-    if (_readNotificationIds.add(id)) {
-      notifyListeners();
-    }
-  }
-
-  void markAllNotificationsRead() {
-    var changed = false;
-    for (final n in notifications) {
-      if (_readNotificationIds.add(n.id)) changed = true;
-    }
-    if (changed) notifyListeners();
-  }
+  int get unreadNotificationCount => _employeeNotifications.unreadCount;
 
   /// Calls `POST /api/v1/employee/cases/{caseId}/recheck` and updates local
   /// state strictly from the backend response. Never mutates stage status locally.
@@ -322,6 +242,7 @@ class AppState extends ChangeNotifier {
       if (read == _caseReadSequence) {
         _upsertCase(updated);
       }
+      unawaited(_employeeNotifications.refresh(quiet: true));
       return updated;
     } on ApiException catch (e) {
       if (e.isStageChanged) {
@@ -383,7 +304,14 @@ class AppState extends ChangeNotifier {
     _caseReadSequence++;
     _knownCaseIds.clear();
     _casesBeforeUncertainSubmit = null;
-    _readNotificationIds.clear();
+    _employeeNotifications.clear();
+  }
+
+  @override
+  void dispose() {
+    _employeeNotifications.removeListener(notifyListeners);
+    _employeeNotifications.dispose();
+    super.dispose();
   }
 
   /// Submits the request and keeps the draft if the server does not confirm it.
@@ -433,6 +361,7 @@ class AppState extends ChangeNotifier {
         _caseReadSequence++;
         _upsertCase(saved);
         draft.clear();
+        unawaited(_employeeNotifications.refresh(quiet: true));
       } on ApiException catch (e) {
         if (identical(employee, owner) &&
             (e.isNetworkError || e.isServerError)) {

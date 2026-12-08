@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import '../../../core/app_state.dart';
 import '../../../core/routes.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../auth/screens/change_password_screen.dart';
+import '../widgets/student_design.dart';
 import '../widgets/student_profile_notice.dart';
 import '../state/student_state.dart';
 
@@ -11,10 +13,12 @@ class StudentProfileScreen extends StatelessWidget {
     super.key,
     this.themeMode = ThemeMode.light,
     this.onThemeModeChanged,
+    this.onOpenNotifications,
   });
 
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode>? onThemeModeChanged;
+  final VoidCallback? onOpenNotifications;
 
   static const _missing = 'Not available yet';
 
@@ -34,8 +38,10 @@ class StudentProfileScreen extends StatelessWidget {
   }
 
   void _changePassword(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Change Password is not available yet.')),
+    Navigator.of(context).push(
+      studentSlideRoute(
+        (_) => const ChangePasswordScreen(returnRoute: AppRoutes.studentLogin),
+      ),
     );
   }
 
@@ -166,6 +172,15 @@ class StudentProfileScreen extends StatelessWidget {
                   const _SectionTitle('Account'),
                   _Card(
                     children: [
+                      if (onOpenNotifications != null)
+                        _ActionRow(
+                          icon: Icons.notifications_none_rounded,
+                          label: (state.notifications?.unreadCount ?? 0) > 0
+                              ? 'Notifications (${state.notifications!.unreadCount})'
+                              : 'Notifications',
+                          showChevron: true,
+                          onTap: onOpenNotifications!,
+                        ),
                       _ActionRow(
                         icon: Icons.vpn_key_outlined,
                         label: 'Change Password',
