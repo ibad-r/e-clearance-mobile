@@ -7,6 +7,8 @@ import 'package:e_clearance_mobile/core/network/api_client.dart';
 import 'package:e_clearance_mobile/core/network/api_exception.dart';
 import 'package:e_clearance_mobile/core/routes.dart';
 import 'package:e_clearance_mobile/core/theme/app_theme.dart';
+import 'package:e_clearance_mobile/data/certificate_file_actions.dart';
+import 'package:e_clearance_mobile/data/certificate_repository.dart';
 import 'package:e_clearance_mobile/data/employee_signup_repository.dart';
 import 'package:e_clearance_mobile/models/clearance_request.dart';
 import 'package:flutter/material.dart';
@@ -137,6 +139,28 @@ class _MemoryTokenStorage extends TokenStorage {
 
   @override
   Future<void> clear() async => _token = null;
+}
+
+class _FakeCertActions implements CertificateFileActions {
+  final List<String> opened = [];
+  final List<String> shared = [];
+  final List<String> saved = [];
+
+  @override
+  Future<void> openPdf(CertificateDownloadResult pdf) async {
+    opened.add(pdf.filename);
+  }
+
+  @override
+  Future<void> sharePdf(CertificateDownloadResult pdf) async {
+    shared.add(pdf.filename);
+  }
+
+  @override
+  Future<String> saveToDownloads(CertificateDownloadResult pdf) async {
+    saved.add(pdf.filename);
+    return 'Downloads/${pdf.filename}';
+  }
 }
 
 Widget _app(AppState state, {String initialRoute = AppRoutes.login}) {
@@ -421,8 +445,10 @@ void main() {
           }),
         );
 
+        final certActions = _FakeCertActions();
         final state = AppState(
           apiClient: api,
+          certificateActions: certActions,
           auth: AuthRepository(
             apiClient: api,
             tokenStorage: _MemoryTokenStorage(),
@@ -586,8 +612,10 @@ void main() {
             return _json(200, {'data': completedCase});
           }),
         );
+        final certActions = _FakeCertActions();
         final state = AppState(
           apiClient: api,
+          certificateActions: certActions,
           auth: AuthRepository(
             apiClient: api,
             tokenStorage: _MemoryTokenStorage(),
@@ -611,7 +639,20 @@ void main() {
 
         await tester.tap(find.text('Download Certificate PDF'));
         await tester.pumpAndSettle();
-        expect(find.textContaining('CERT-2026-0042-RIU.pdf'), findsOneWidget);
+        expect(certActions.opened, ['CERT-2026-0042-RIU.pdf']);
+        expect(find.text('Open PDF'), findsOneWidget);
+
+        await tester.tap(find.text('Save to Downloads'));
+        await tester.pumpAndSettle();
+        expect(certActions.saved, ['CERT-2026-0042-RIU.pdf']);
+        expect(
+          find.textContaining('Saved to Downloads/CERT-2026-0042-RIU.pdf'),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.text('Share'));
+        await tester.pumpAndSettle();
+        expect(certActions.shared, ['CERT-2026-0042-RIU.pdf']);
 
         // 2. History (real GET /employee/cases list)
         await tester.pumpWidget(

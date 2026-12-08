@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -9,51 +8,59 @@ import '../../../core/date_format.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/routes.dart';
 import '../../../core/theme/employee_design.dart';
+import '../../../data/certificate_file_actions.dart';
+import '../../../data/certificate_repository.dart';
 import '../../../models/clearance_request.dart';
 
 /// Employee Digital Certificate screen backed by
 /// `GET /api/v1/certificates/{clearanceId}/pdf` (PR #50).
 ///
-/// Displays real backend employee/case details and all 14 area outcomes, and
-/// downloads the real server-generated PDF containing the live verification QR.
+/// Downloads the real server-generated PDF containing the live verification QR
+/// and lets the user open it in the default PDF viewer, share it, or save it
+/// to the device's Downloads / Documents folder.
 class CertificateScreen extends StatefulWidget {
-  const CertificateScreen({super.key, this.caseOverride, this.saveDirectory});
+  const CertificateScreen({super.key, this.caseOverride});
 
   final ClearanceRequest? caseOverride;
-  final Directory? saveDirectory;
 
   @override
   State<CertificateScreen> createState() => _CertificateScreenState();
 }
 
 class _CertificateScreenState extends State<CertificateScreen> {
+  CertificateDownloadResult? _downloadedPdf;
   bool _downloading = false;
+  bool _opening = false;
+  bool _sharing = false;
+  bool _saving = false;
   String? _error;
-  String? _savedFilePath;
-  String? _savedFilename;
+  String? _successMessage;
 
-  Future<void> _downloadPdf(ClearanceRequest request) async {
-    if (_downloading) return;
+  bool get _anyBusy => _downloading || _opening || _sharing || _saving;
+
+  Future<CertificateDownloadResult?> _ensureDownloaded(
+    ClearanceRequest request,
+  ) async {
+    if (_downloadedPdf != null) return _downloadedPdf;
     setState(() {
       _downloading = true;
       _error = null;
+      _successMessage = null;
     });
-
     final state = context.read<AppState>();
     try {
       final result = await state.certificates.downloadPdf(request.caseId);
-      final file = await state.certificates.savePdf(
-        result,
-        directory: widget.saveDirectory,
-      );
       unawaited(state.employeeNotifications.refresh(quiet: true));
-      if (!mounted) return;
+      if (!mounted) return null;
       setState(() {
-        _savedFilename = result.filename;
-        _savedFilePath = file.path;
+        _downloadedPdf = result;
+        _successMessage =
+            'Certificate downloaded (${result.filename}). You can open, share, or save it to Downloads.';
       });
+      return result;
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
+      return null;
     } catch (_) {
       if (mounted) {
         setState(
@@ -61,8 +68,88 @@ class _CertificateScreenState extends State<CertificateScreen> {
               'Could not download your certificate PDF. Please try again.',
         );
       }
+      return null;
     } finally {
       if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  Future<void> _downloadAndOpen(ClearanceRequest request) async {
+    if (_anyBusy) return;
+    final pdf = await _ensureDownloaded(request);
+    if (pdf == null || !mounted) return;
+    await _openPdf(pdf);
+  }
+
+  Future<void> _openPdf(CertificateDownloadResult pdf) async {
+    if (_anyBusy) return;
+    setState(() {
+      _opening = true;
+      _error = null;
+    });
+    try {
+      await context.read<AppState>().certificateActions.openPdf(pdf);
+      if (mounted) {
+        setState(() => _successMessage = 'Opened ${pdf.filename}.');
+      }
+    } on CertificateActionException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error = 'Could not open the PDF with the default viewer.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
+  Future<void> _sharePdf(ClearanceRequest request) async {
+    if (_anyBusy) return;
+    final pdf = await _ensureDownloaded(request);
+    if (pdf == null || !mounted) return;
+    setState(() {
+      _sharing = true;
+      _error = null;
+    });
+    try {
+      await context.read<AppState>().certificateActions.sharePdf(pdf);
+    } on CertificateActionException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not open the share sheet.');
+      }
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
+  }
+
+  Future<void> _saveToDownloads(ClearanceRequest request) async {
+    if (_anyBusy) return;
+    final pdf = await _ensureDownloaded(request);
+    if (pdf == null || !mounted) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final location = await context
+          .read<AppState>()
+          .certificateActions
+          .saveToDownloads(pdf);
+      if (mounted) {
+        setState(() => _successMessage = 'Saved to $location');
+      }
+    } on CertificateActionException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not save the certificate to Downloads.');
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -141,6 +228,7 @@ class _CertificateScreenState extends State<CertificateScreen> {
     final certId = request.availableCertificateId ?? 'Issued on PDF download';
     final completionDate = request.completedAt ?? request.submittedAt;
     final total = request.stageCount;
+    final hasPdf = _downloadedPdf != null;
 
     return Scaffold(
       backgroundColor: p.bg,
@@ -175,12 +263,13 @@ class _CertificateScreenState extends State<CertificateScreen> {
                 ),
                 const SizedBox(height: 14),
               ],
-              if (_savedFilePath != null) ...[
+              if (_successMessage != null) ...[
                 EmployeeCallout(
                   tone: CalloutTone.ok,
                   icon: Icons.check_circle_outline,
-                  child: Text(
-                    'Certificate PDF downloaded: ${_savedFilename ?? 'certificate.pdf'}\nSaved to: $_savedFilePath',
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(_successMessage!),
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -354,7 +443,7 @@ class _CertificateScreenState extends State<CertificateScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  'Download the official PDF below to obtain the server-generated clearance certificate with its scannable verification QR code.',
+                                  'Download the official PDF below to open it in your PDF viewer, share it, or save it to Downloads with its live verification QR code.',
                                   style: TextStyle(
                                     fontSize: 12,
                                     height: 1.4,
@@ -386,16 +475,50 @@ class _CertificateScreenState extends State<CertificateScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 EmployeeButton(
-                  label: _error != null
+                  label: hasPdf
+                      ? 'Open PDF'
+                      : _error != null
                       ? 'Retry Download PDF'
                       : 'Download Certificate PDF',
-                  loadingLabel: 'Downloading PDF…',
-                  icon: Icons.download_rounded,
-                  loading: _downloading,
-                  onPressed: () => _downloadPdf(request),
+                  loadingLabel: _opening ? 'Opening PDF…' : 'Downloading PDF…',
+                  icon: hasPdf
+                      ? Icons.open_in_new_rounded
+                      : Icons.download_rounded,
+                  loading: _downloading || _opening,
+                  onPressed: _anyBusy ? null : () => _downloadAndOpen(request),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: EmployeeButton(
+                        label: 'Save to Downloads',
+                        loadingLabel: 'Saving…',
+                        variant: EmployeeButtonVariant.secondary,
+                        icon: Icons.save_alt_rounded,
+                        height: 46,
+                        loading: _saving,
+                        onPressed: _anyBusy
+                            ? null
+                            : () => _saveToDownloads(request),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: EmployeeButton(
+                        label: 'Share',
+                        loadingLabel: 'Sharing…',
+                        variant: EmployeeButtonVariant.secondary,
+                        icon: Icons.share_outlined,
+                        height: 46,
+                        loading: _sharing,
+                        onPressed: _anyBusy ? null : () => _sharePdf(request),
+                      ),
+                    ),
+                  ],
                 ),
                 TextButton(
-                  onPressed: _downloading
+                  onPressed: _anyBusy
                       ? null
                       : () => Navigator.pushNamedAndRemoveUntil(
                           context,
