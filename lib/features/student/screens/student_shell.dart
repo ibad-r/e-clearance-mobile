@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/app_state.dart';
+import '../../../data/notifications_repository.dart';
 import '../data/student_repository.dart';
 import '../state/student_state.dart';
 import '../widgets/student_design.dart';
@@ -9,6 +10,7 @@ import 'student_dashboard_screen.dart';
 import 'student_details_screen.dart';
 import 'student_department_screen.dart';
 import 'student_history_screen.dart';
+import 'student_notifications_screen.dart';
 import 'student_profile_screen.dart';
 import 'student_request_screen.dart';
 import 'student_review_screen.dart';
@@ -36,10 +38,14 @@ class _StudentShellState extends State<StudentShell>
     WidgetsBinding.instance.addObserver(this);
     // Reuses the shared ApiClient (and its token) from AppState.
     final app = context.read<AppState>();
+    final studentNotifications = app.studentDemo == null
+        ? NotificationFeedController(repository: app.notificationsRepository)
+        : null;
     _state = StudentState(
       repository:
           app.studentDemo?.repository ?? StudentRepository(app.apiClient),
       email: app.studentUser?.email,
+      notifications: studentNotifications,
     );
     _tabAnimation = AnimationController(
       vsync: this,
@@ -48,12 +54,14 @@ class _StudentShellState extends State<StudentShell>
     );
     unawaited(_state.loadProfile());
     unawaited(_state.refreshDashboard());
+    unawaited(_state.notifications?.refresh(quiet: true));
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _tabAnimation.dispose();
+    _state.notifications?.dispose();
     _state.dispose();
     super.dispose();
   }
@@ -120,6 +128,12 @@ class _StudentShellState extends State<StudentShell>
   void _openHistory() =>
       _push(StudentHistoryScreen(onViewRequest: _openDetails));
 
+  void _openNotifications() {
+    final controller = _state.notifications;
+    if (controller == null) return;
+    _push(StudentNotificationsScreen(controller: controller));
+  }
+
   @override
   Widget build(BuildContext context) {
     final tabs = IndexedStack(
@@ -138,6 +152,9 @@ class _StudentShellState extends State<StudentShell>
         StudentProfileScreen(
           themeMode: _themeMode,
           onThemeModeChanged: (mode) => setState(() => _themeMode = mode),
+          onOpenNotifications: _state.notifications == null
+              ? null
+              : _openNotifications,
         ),
       ],
     );

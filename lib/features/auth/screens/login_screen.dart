@@ -5,6 +5,7 @@ import '../../../core/app_state.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/routes.dart';
 import '../../../core/theme/employee_design.dart';
+import 'forgot_password_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -152,13 +153,16 @@ class _LoginScreenState extends State<LoginScreen> {
                   Align(
                     alignment: Alignment.centerRight,
                     child: TextButton(
-                      onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Password reset is not available yet. Contact IT support.',
-                          ),
-                        ),
-                      ),
+                      onPressed: _loading
+                          ? null
+                          : () => Navigator.of(context).push(
+                              employeeSlideRoute(
+                                (_) => ForgotPasswordScreen(
+                                  returnRoute: AppRoutes.login,
+                                  initialEmail: _email.text.trim(),
+                                ),
+                              ),
+                            ),
                       child: Text(
                         'Forgot password?',
                         style: TextStyle(

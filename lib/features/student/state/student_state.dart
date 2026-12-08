@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import '../../../core/network/api_exception.dart';
+import '../../../data/notifications_repository.dart';
 import '../data/student_demo_repository.dart';
 import '../data/student_repository.dart';
 import '../models/student_api_models.dart';
@@ -356,12 +359,18 @@ String _friendly(ApiException e) {
 // State
 // ---------------------------------------------------------------------------
 class StudentState extends ChangeNotifier {
-  StudentState({required StudentDataSource repository, String? email})
-    : _repo = repository,
-      _email = email;
+  StudentState({
+    required StudentDataSource repository,
+    String? email,
+    this.notifications,
+  }) : _repo = repository,
+       _email = email;
 
   final StudentDataSource _repo;
   final String? _email;
+
+  /// Student-scoped persistent notification feed (isolated from Employee state).
+  final NotificationFeedController? notifications;
   bool _disposed = false;
   int _dashboardRead = 0;
   int _detailRead = 0;
@@ -509,6 +518,7 @@ class StudentState extends ChangeNotifier {
         await Future.wait([
           refreshDashboard(quiet: true),
           loadHistory(quiet: true),
+          if (notifications != null) notifications!.refresh(quiet: true),
         ]);
       } else if (historyLoad == LoadState.ready) {
         await loadHistory(quiet: true);
@@ -865,6 +875,7 @@ class StudentState extends ChangeNotifier {
           : null;
       dashboardLoad = LoadState.ready;
       dashboardError = null;
+      unawaited(notifications?.refresh(quiet: true));
       return SubmitOutcome.success;
     } on ApiException catch (e) {
       if (e.code == 'PROFILE_MISMATCH') {

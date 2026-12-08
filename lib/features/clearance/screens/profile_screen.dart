@@ -5,6 +5,7 @@ import '../../../core/app_state.dart';
 import '../../../core/routes.dart';
 import '../../../core/theme/employee_design.dart';
 import '../../../core/widgets/app_bottom_nav.dart';
+import '../../auth/screens/change_password_screen.dart';
 
 /// Employee Profile screen (Figma `m16`).
 /// Displays authenticated Employee details from `GET /api/v1/employee/profile`,
@@ -219,10 +220,10 @@ class EmployeeProfileScreen extends StatelessWidget {
                     borderRadius: const BorderRadius.vertical(
                       top: Radius.circular(16),
                     ),
-                    onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Password change is not available from the backend yet.',
+                    onTap: () => Navigator.of(context).push(
+                      employeeSlideRoute(
+                        (_) => const ChangePasswordScreen(
+                          returnRoute: AppRoutes.login,
                         ),
                       ),
                     ),

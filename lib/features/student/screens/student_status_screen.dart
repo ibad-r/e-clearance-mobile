@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../state/student_state.dart';
+import '../widgets/student_certificate_card.dart';
 import '../widgets/student_design.dart';
 import '../widgets/student_recheck.dart';
 import '../widgets/student_widgets.dart';
@@ -144,6 +145,10 @@ class StudentStatusScreen extends StatelessWidget {
         ],
       if (state.canRecheck && blocker == null) const StudentRecheckCard(),
       const SizedBox(height: 6),
+      if (!state.isDemo && request?.completed == true) ...[
+        StudentCertificateCard(requestId: request!.requestId),
+        const SizedBox(height: 12),
+      ],
       if (state.isDemo && request?.completed == true) ...[
         if (state.certificateAvailable)
           CardBox(

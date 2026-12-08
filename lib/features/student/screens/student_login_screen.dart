@@ -4,6 +4,7 @@ import '../../../core/app_state.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/routes.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../auth/screens/forgot_password_screen.dart';
 import '../data/student_demo_auth.dart';
 import '../data/student_signup_repository.dart';
 import '../widgets/student_design.dart';
@@ -89,9 +90,13 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
   }
 
   void _forgotPassword() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Password reset is not available in the app yet.'),
+    final text = _identifierCtrl.text.trim();
+    Navigator.of(context).push(
+      studentSlideRoute(
+        (_) => ForgotPasswordScreen(
+          returnRoute: AppRoutes.studentLogin,
+          initialEmail: text.contains('@') ? text : null,
+        ),
       ),
     );
   }
