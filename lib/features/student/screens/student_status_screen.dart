@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../state/student_state.dart';
+import '../student_department_copy.dart';
 import '../widgets/student_certificate_card.dart';
 import '../widgets/student_design.dart';
 import '../widgets/student_recheck.dart';
@@ -147,6 +148,8 @@ class StudentStatusScreen extends StatelessWidget {
       const SizedBox(height: 6),
       if (!state.isDemo && request?.completed == true) ...[
         StudentCertificateCard(requestId: request!.requestId),
+        const SizedBox(height: 12),
+        const _PostClearanceNotesBanner(),
         const SizedBox(height: 12),
       ],
       if (state.isDemo && request?.completed == true) ...[
@@ -472,6 +475,18 @@ class _DepartmentCard extends StatelessWidget {
               const SizedBox(height: 4),
               // Plain text only. The reason comes from the backend.
               Text(reason, style: TextStyle(fontSize: 12, color: cs.onSurface)),
+            ] else if (i.status == DepartmentStatus.cleared) ...[
+              const SizedBox(height: 4),
+              Text(
+                studentDepartmentClearedMessage(code: i.code, name: i.name),
+                style: TextStyle(fontSize: 12, color: cs.onSurface),
+              ),
+            ] else if (i.status == DepartmentStatus.notRequired) ...[
+              const SizedBox(height: 4),
+              Text(
+                studentDepartmentNotRequiredMessage(code: i.code, name: i.name),
+                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+              ),
             ],
             if (i.code == 'LABORATORY') ...[
               const SizedBox(height: 4),
@@ -482,6 +497,44 @@ class _DepartmentCard extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _PostClearanceNotesBanner extends StatelessWidget {
+  const _PostClearanceNotesBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return InfoBanner(
+      icon: Icons.info_outline,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Post-clearance instructions',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: cs.onPrimaryContainer,
+            ),
+          ),
+          const SizedBox(height: 4),
+          for (final (index, note) in studentPostClearanceNotes.indexed)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                '${index + 1}. $note',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: cs.onPrimaryContainer,
+                  height: 1.35,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

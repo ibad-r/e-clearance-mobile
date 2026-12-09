@@ -36,7 +36,8 @@ class _NewClearanceScreenState extends State<NewClearanceScreen> {
     // Load saved values, so nothing is lost when coming back to this screen.
     final d = context.read<AppState>().draft;
     _date = TextEditingController(
-        text: d.lastWorkingDay == null ? '' : formatShortDate(d.lastWorkingDay!));
+      text: d.lastWorkingDay == null ? '' : formatShortDate(d.lastWorkingDay!),
+    );
     _phone = TextEditingController(text: d.phone);
     _address = TextEditingController(text: d.forwardingAddress);
     _remarks = TextEditingController(text: d.remarks);
@@ -89,11 +90,11 @@ class _NewClearanceScreenState extends State<NewClearanceScreen> {
   }
 
   InputDecoration _deco(
-      String hint, {
-        IconData? prefix,
-        IconData? suffix,
-        double vertical = 14,
-      }) {
+    String hint, {
+    IconData? prefix,
+    IconData? suffix,
+    double vertical = 14,
+  }) {
     return InputDecoration(
       hintText: hint,
       hintStyle: _hintStyle,
@@ -109,13 +110,11 @@ class _NewClearanceScreenState extends State<NewClearanceScreen> {
       prefixIcon: prefix == null
           ? null
           : Icon(prefix, size: 16, color: AppTheme.textMuted),
-      prefixIconConstraints:
-      const BoxConstraints(minWidth: 42, minHeight: 20),
+      prefixIconConstraints: const BoxConstraints(minWidth: 42, minHeight: 20),
       suffixIcon: suffix == null
           ? null
           : Icon(suffix, size: 16, color: AppTheme.textDark),
-      suffixIconConstraints:
-      const BoxConstraints(minWidth: 42, minHeight: 20),
+      suffixIconConstraints: const BoxConstraints(minWidth: 42, minHeight: 20),
     );
   }
 
@@ -136,9 +135,10 @@ class _NewClearanceScreenState extends State<NewClearanceScreen> {
         title: const Text(
           'New Clearance Request',
           style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.textDark),
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: AppTheme.textDark,
+          ),
         ),
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
@@ -157,9 +157,12 @@ class _NewClearanceScreenState extends State<NewClearanceScreen> {
               const SizedBox(height: 12),
               const Text(
                 'Step 1 of 2 · Details we already know are pre-filled and '
-                    'locked.',
+                'locked.',
                 style: TextStyle(
-                    fontSize: 12.5, height: 1.4, color: AppTheme.textMuted),
+                  fontSize: 12.5,
+                  height: 1.4,
+                  color: AppTheme.textMuted,
+                ),
               ),
               const SizedBox(height: 18),
               const _Section('EMPLOYEE INFORMATION'),
@@ -167,7 +170,12 @@ class _NewClearanceScreenState extends State<NewClearanceScreen> {
               _LockedField('Name', emp?.name ?? ''),
               _LockedField('Designation', emp?.designation ?? ''),
               _LockedField('Department', emp?.department ?? ''),
-              _LockedField('Joining Date', emp?.joiningDate ?? ''),
+              _LockedField(
+                'Joining Date',
+                (emp?.joiningDate.isNotEmpty ?? false)
+                    ? emp!.joiningDate
+                    : 'Not recorded',
+              ),
               const SizedBox(height: 10),
               const _Section('LEAVING DETAILS'),
               const _Label('Last Working Day'),
@@ -179,9 +187,11 @@ class _NewClearanceScreenState extends State<NewClearanceScreen> {
                 validator: (v) => (v == null || v.isEmpty)
                     ? 'Please choose your last working day'
                     : null,
-                decoration: _deco('Select date',
-                    prefix: Icons.calendar_today_outlined,
-                    suffix: Icons.calendar_today_outlined),
+                decoration: _deco(
+                  'Select date',
+                  prefix: Icons.calendar_today_outlined,
+                  suffix: Icons.calendar_today_outlined,
+                ),
               ),
               const _Helper('Pick or confirm the date your service ends.'),
               const SizedBox(height: 16),
@@ -207,8 +217,10 @@ class _NewClearanceScreenState extends State<NewClearanceScreen> {
                 style: _inputStyle,
                 onChanged: (v) => draft.phone = v,
                 validator: _validatePhone,
-                decoration:
-                _deco('+92 300 0000142', prefix: Icons.phone_outlined),
+                decoration: _deco(
+                  '+92 300 0000142',
+                  prefix: Icons.phone_outlined,
+                ),
               ),
               const _Helper('Optional. Used only for clearance follow-up.'),
               const SizedBox(height: 16),
@@ -230,9 +242,10 @@ class _NewClearanceScreenState extends State<NewClearanceScreen> {
                 maxLength: 250,
                 style: _inputStyle,
                 onChanged: (v) => draft.remarks = v,
-                decoration: _deco('Anything the approver should know',
-                    vertical: 18)
-                    .copyWith(counterText: ''),
+                decoration: _deco(
+                  'Anything the approver should know',
+                  vertical: 18,
+                ).copyWith(counterText: ''),
               ),
             ],
           ),
@@ -258,12 +271,17 @@ class _NewClearanceScreenState extends State<NewClearanceScreen> {
                         side: const BorderSide(color: AppTheme.border),
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10)),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                       onPressed: () => Navigator.pop(context),
-                      child: const Text('Cancel',
-                          style: TextStyle(
-                              fontSize: 14, fontWeight: FontWeight.w600)),
+                      child: const Text(
+                        'Cancel',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -275,12 +293,17 @@ class _NewClearanceScreenState extends State<NewClearanceScreen> {
                       style: FilledButton.styleFrom(
                         backgroundColor: AppTheme.primary,
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10)),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                       onPressed: _continue,
-                      child: const Text('Continue',
-                          style: TextStyle(
-                              fontSize: 14, fontWeight: FontWeight.w700)),
+                      child: const Text(
+                        'Continue',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -324,15 +347,18 @@ class _Label extends StatelessWidget {
       TextSpan(
         text: text,
         style: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: AppTheme.textDark),
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: AppTheme.textDark,
+        ),
         children: [
           if (suffix != null)
             TextSpan(
               text: ' $suffix',
               style: const TextStyle(
-                  fontWeight: FontWeight.w400, color: AppTheme.textMuted),
+                fontWeight: FontWeight.w400,
+                color: AppTheme.textMuted,
+              ),
             ),
         ],
       ),
@@ -368,8 +394,7 @@ class _LockedField extends StatelessWidget {
         _Label(label),
         Container(
           width: double.infinity,
-          padding:
-          const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
           decoration: BoxDecoration(
             color: const Color(0xFFF1F4F8),
             borderRadius: BorderRadius.circular(10),
@@ -377,13 +402,20 @@ class _LockedField extends StatelessWidget {
           ),
           child: Row(
             children: [
-              const Icon(Icons.lock_outline,
-                  size: 16, color: AppTheme.textMuted),
+              const Icon(
+                Icons.lock_outline,
+                size: 16,
+                color: AppTheme.textMuted,
+              ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(value,
-                    style: const TextStyle(
-                        fontSize: 14, color: AppTheme.textDark)),
+                child: Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: AppTheme.textDark,
+                  ),
+                ),
               ),
             ],
           ),

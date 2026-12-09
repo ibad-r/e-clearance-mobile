@@ -139,13 +139,40 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
       body: SafeArea(
         child: SingleChildScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: EdgeInsets.fromLTRB(20, demo == null ? 32 : 60, 20, 24),
+          padding: EdgeInsets.fromLTRB(20, demo == null ? 14 : 24, 20, 24),
           child: Form(
             key: _formKey,
             autovalidateMode: AutovalidateMode.onUserInteraction,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _loading ? null : _chooseAccessType,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      foregroundColor: cs.onSurface,
+                      backgroundColor: cs.surface,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(99),
+                        side: BorderSide(color: cs.outlineVariant),
+                      ),
+                    ),
+                    icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                    label: const Text(
+                      'Back',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
                 Container(
                   width: demo == null ? 52 : 64,
                   height: demo == null ? 52 : 64,
@@ -314,13 +341,33 @@ class _StudentLoginScreenState extends State<StudentLoginScreen> {
                   ),
                 ...[
                   const SizedBox(height: 20),
-                  const Center(child: Text('New student?')),
-                  const SizedBox(height: 8),
-                  StudentButton(
-                    'Create Account',
-                    outlined: true,
-                    icon: Icons.person_add_alt_outlined,
-                    onPressed: _loading ? null : () => _openSignup(demo),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: cs.surface,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: cs.outlineVariant),
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          "Don't have an account?",
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        StudentButton(
+                          'Create Account',
+                          outlined: true,
+                          icon: Icons.person_add_alt_1_rounded,
+                          onPressed: _loading ? null : () => _openSignup(demo),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
                 const SizedBox(height: 8),
