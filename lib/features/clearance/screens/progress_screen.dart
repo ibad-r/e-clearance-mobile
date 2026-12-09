@@ -9,6 +9,7 @@ import '../../../core/theme/employee_design.dart';
 import '../../../core/widgets/app_bottom_nav.dart';
 import '../../../core/widgets/step_status_badge.dart';
 import '../../../models/clearance_request.dart';
+import '../employee_department_copy.dart';
 import 'department_issue_screen.dart';
 
 String _caseStatusLabel(String status) {
@@ -658,7 +659,7 @@ class _TimelineTile extends StatelessWidget {
     } else if (step.status == StepStatus.notApplicable) {
       subtitle = step.note ?? 'Not applicable';
     } else {
-      subtitle = step.note ?? 'Cleared automatically';
+      subtitle = step.note ?? employeeDepartmentClearedMessage(step.department);
     }
 
     Widget nodeCircle = Container(

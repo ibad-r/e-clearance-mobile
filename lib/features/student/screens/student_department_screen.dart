@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../data/student_demo_repository.dart';
 import '../state/student_state.dart';
+import '../student_department_copy.dart';
 import '../widgets/student_design.dart';
 import '../widgets/student_recheck.dart';
 import '../widgets/student_widgets.dart';
@@ -111,6 +112,26 @@ class _StudentDepartmentScreenState extends State<StudentDepartmentScreen> {
                       if (!hasDemoIssue && department.reason != null) ...[
                         const SizedBox(height: 8),
                         Text(department.reason!),
+                      ],
+                      if (department.status == DepartmentStatus.cleared &&
+                          department.reason == null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          studentDepartmentClearedMessage(
+                            code: department.code,
+                            name: department.name,
+                          ),
+                        ),
+                      ],
+                      if (department.status == DepartmentStatus.notRequired &&
+                          department.reason == null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          studentDepartmentNotRequiredMessage(
+                            code: department.code,
+                            name: department.name,
+                          ),
+                        ),
                       ],
                       if (department.status == DepartmentStatus.waiting &&
                           department.reason == null)

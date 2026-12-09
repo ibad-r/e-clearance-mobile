@@ -67,6 +67,18 @@ class _LoginScreenState extends State<LoginScreen> {
     return null;
   }
 
+  void _goBackToRoleSelection() {
+    if (Navigator.canPop(context)) {
+      Navigator.pop(context);
+    } else {
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        AppRoutes.roleSelection,
+        (route) => false,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = EmployeePalette.of(context);
@@ -80,18 +92,55 @@ class _LoginScreenState extends State<LoginScreen> {
         child: EmployeeRiseIn(
           child: SingleChildScrollView(
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(20, 36, 20, 28),
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
             child: Form(
               key: _formKey,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const EmployeeLogo(size: 64),
-                  const SizedBox(height: 24),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: _loading ? null : _goBackToRoleSelection,
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        foregroundColor: p.ink,
+                        backgroundColor: p.surface,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(99),
+                          side: BorderSide(color: p.line),
+                        ),
+                      ),
+                      icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                      label: const Text(
+                        'Back',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  const EmployeeLogo(size: 60),
+                  const SizedBox(height: 20),
+                  Text(
+                    'EMPLOYEE ACCESS',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.7,
+                      color: p.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
                   Text(
                     'E-Clearance',
                     style: TextStyle(
-                      fontSize: 30,
+                      fontSize: 28,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -0.5,
                       height: 1.15,
@@ -102,7 +151,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   Text(
                     'Riphah International University · Faculty of Computing. '
                     'Sign in to track your employee clearance.',
-                    style: TextStyle(fontSize: 15, height: 1.45, color: p.sub),
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      height: 1.45,
+                      color: p.sub,
+                    ),
                   ),
                   if (justRegistered) ...[
                     const SizedBox(height: 18),
@@ -137,6 +190,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     validator: _validatePassword,
                     style: TextStyle(fontSize: 15, color: p.ink),
                     decoration: InputDecoration(
+                      hintText: 'Enter your password',
                       prefixIcon: const Icon(Icons.lock_outline, size: 20),
                       suffixIcon: IconButton(
                         tooltip: _obscure ? 'Show password' : 'Hide password',
@@ -187,26 +241,66 @@ class _LoginScreenState extends State<LoginScreen> {
                     loading: _loading,
                     onPressed: _submit,
                   ),
-                  const SizedBox(height: 12),
-                  EmployeeButton(
-                    label: 'Create Account',
-                    variant: EmployeeButtonVariant.secondary,
-                    onPressed: _loading
-                        ? null
-                        : () {
-                            context.read<AppState>().employeeSignup.reset();
-                            Navigator.pushNamed(
-                              context,
-                              AppRoutes.employeeSignup,
-                            );
-                          },
+                  const SizedBox(height: 20),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: p.surface,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: p.line),
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          "Don't have an account?",
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: p.sub,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        EmployeeButton(
+                          label: 'Create Account',
+                          icon: Icons.person_add_alt_1_rounded,
+                          variant: EmployeeButtonVariant.secondary,
+                          onPressed: _loading
+                              ? null
+                              : () {
+                                  context
+                                      .read<AppState>()
+                                      .employeeSignup
+                                      .reset();
+                                  Navigator.pushNamed(
+                                    context,
+                                    AppRoutes.employeeSignup,
+                                  );
+                                },
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
+                  Center(
+                    child: TextButton(
+                      onPressed: _loading ? null : _goBackToRoleSelection,
+                      child: Text(
+                        'Not an employee? Switch to Student',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: p.primary,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   Center(
                     child: Text(
                       'Use your university-issued email. Contact IT support if you cannot sign in.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 13, color: p.sub),
+                      style: TextStyle(fontSize: 12.5, color: p.sub),
                     ),
                   ),
                   const SizedBox(height: 28),

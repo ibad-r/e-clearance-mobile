@@ -7,6 +7,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/theme/employee_design.dart';
 import '../../../core/widgets/step_status_badge.dart';
 import '../../../models/clearance_request.dart';
+import '../employee_department_copy.dart';
 
 /// Reusable Employee Department Details screen for all 14 clearance areas.
 ///
@@ -113,7 +114,7 @@ class _DepartmentIssueScreenState extends State<DepartmentIssueScreen> {
         final latestReason =
             updated.openIssueFor(refreshedStep!)?.reason ??
             refreshedStep.note ??
-            'The department still reports an outstanding item.';
+            'The department still reports an outstanding requirement.';
         setState(() {
           _recheckTone = CalloutTone.bad;
           _recheckMessage =
@@ -315,7 +316,7 @@ class _DepartmentIssueScreenState extends State<DepartmentIssueScreen> {
                     icon: Icons.check_circle_outline,
                     child: Text(
                       step.note ??
-                          'No pending items found. Cleared automatically.',
+                          employeeDepartmentClearedMessage(step.department),
                     ),
                   ),
                 if (step.status == StepStatus.notApplicable)
@@ -360,7 +361,7 @@ class _DepartmentIssueScreenState extends State<DepartmentIssueScreen> {
                   const EmployeeSectionTitle('How to resolve'),
                   EmployeeCard(
                     child: Text(
-                      'Contact ${step.department} to resolve the outstanding item in their records. '
+                      'Contact ${step.department} to resolve this pending requirement in their records. '
                       'No document or evidence upload is required in the app. Once the department updates your record, tap Recheck Clearance below to re-evaluate this stage.',
                       style: TextStyle(fontSize: 14, height: 1.5, color: p.ink),
                     ),
