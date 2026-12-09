@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/employee.dart';
 import '../models/clearance_request.dart';
+import '../data/certificate_file_actions.dart';
 import '../data/certificate_repository.dart';
 import '../data/clearance_repository.dart';
 import '../data/employee_signup_repository.dart';
@@ -23,6 +24,7 @@ class AppState extends ChangeNotifier {
     ClearanceRepository? clearance,
     EmployeeSignupService? employeeSignup,
     CertificateRepository? certificates,
+    CertificateFileActions? certificateActions,
     NotificationsRepository? notificationsRepository,
     PasswordRepository? passwords,
     StudentDemoAuth? studentDemo,
@@ -32,6 +34,8 @@ class AppState extends ChangeNotifier {
     _clearance = clearance ?? ApiClearanceRepository(apiClient: _api);
     _employeeSignup = employeeSignup ?? EmployeeSignupRepository(_api);
     _certificates = certificates ?? CertificateRepository(apiClient: _api);
+    _certificateActions =
+        certificateActions ?? const PlatformCertificateFileActions();
     _notificationsRepository =
         notificationsRepository ?? NotificationsRepository(apiClient: _api);
     _employeeNotifications = NotificationFeedController(
@@ -51,6 +55,7 @@ class AppState extends ChangeNotifier {
   late final ClearanceRepository _clearance;
   late final EmployeeSignupService _employeeSignup;
   late final CertificateRepository _certificates;
+  late final CertificateFileActions _certificateActions;
   late final NotificationsRepository _notificationsRepository;
   late final NotificationFeedController _employeeNotifications;
   late final PasswordRepository _passwords;
@@ -65,6 +70,9 @@ class AppState extends ChangeNotifier {
 
   /// Shared certificate PDF download repository.
   CertificateRepository get certificates => _certificates;
+
+  /// Native open / share / save-to-Downloads actions for certificate PDFs.
+  CertificateFileActions get certificateActions => _certificateActions;
 
   /// Shared persistent notifications repository (each role owns its own controller).
   NotificationsRepository get notificationsRepository =>

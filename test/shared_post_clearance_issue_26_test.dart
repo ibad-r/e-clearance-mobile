@@ -8,6 +8,7 @@ import 'package:e_clearance_mobile/core/network/api_client.dart';
 import 'package:e_clearance_mobile/core/network/api_exception.dart';
 import 'package:e_clearance_mobile/core/routes.dart';
 import 'package:e_clearance_mobile/core/theme/app_theme.dart';
+import 'package:e_clearance_mobile/data/certificate_file_actions.dart';
 import 'package:e_clearance_mobile/data/certificate_repository.dart';
 import 'package:e_clearance_mobile/data/notifications_repository.dart';
 import 'package:e_clearance_mobile/features/auth/screens/change_password_screen.dart';
@@ -45,6 +46,35 @@ class _MemoryTokens extends TokenStorage {
   Future<void> save(String token) async => _token = token;
   @override
   Future<void> clear() async => _token = null;
+}
+
+class _FakeCertActions implements CertificateFileActions {
+  final List<String> opened = [];
+  final List<String> shared = [];
+  final List<String> saved = [];
+  bool failOpen = false;
+
+  @override
+  Future<void> openPdf(CertificateDownloadResult pdf) async {
+    if (failOpen) {
+      throw const CertificateActionException(
+        'No PDF viewer app is installed on this device.',
+        code: 'NO_PDF_VIEWER',
+      );
+    }
+    opened.add(pdf.filename);
+  }
+
+  @override
+  Future<void> sharePdf(CertificateDownloadResult pdf) async {
+    shared.add(pdf.filename);
+  }
+
+  @override
+  Future<String> saveToDownloads(CertificateDownloadResult pdf) async {
+    saved.add(pdf.filename);
+    return 'Downloads/${pdf.filename}';
+  }
 }
 
 void main() {
@@ -155,8 +185,10 @@ void main() {
           }),
         )..authToken = _token;
 
+        final certActions = _FakeCertActions();
         final appState = AppState(
           apiClient: api,
+          certificateActions: certActions,
           auth: AuthRepository(apiClient: api, tokenStorage: _MemoryTokens()),
         );
         final studentState = StudentState(
@@ -189,7 +221,26 @@ void main() {
 
         await tester.tap(find.text('Retry Download PDF'));
         await tester.pumpAndSettle();
-        expect(find.textContaining('CC-student-1.pdf'), findsOneWidget);
+        expect(certActions.opened, ['CC-student-1.pdf']);
+        expect(find.text('Open PDF'), findsOneWidget);
+
+        await tester.tap(find.text('Save to Downloads'));
+        await tester.pumpAndSettle();
+        expect(certActions.saved, ['CC-student-1.pdf']);
+        expect(
+          find.textContaining('Saved to Downloads/CC-student-1.pdf'),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.text('Share'));
+        await tester.pumpAndSettle();
+        expect(certActions.shared, ['CC-student-1.pdf']);
+
+        // Also verifies clear error message when no PDF viewer is installed.
+        certActions.failOpen = true;
+        await tester.tap(find.text('Open PDF'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('No PDF viewer app'), findsOneWidget);
       },
     );
   });
